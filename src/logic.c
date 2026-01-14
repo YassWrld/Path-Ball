@@ -360,7 +360,7 @@ void initGame(game *Game, bool machineMode, bool manualFill, bool playAgain)
     Game->helpers.selectedJ = -1;
     Game->helpers.selected = -1;
     Game->helpers.prevState = Game->state;
-    Game->helpers.win = 0;
+    Game->helpers.roundWin = 0;
     Game->helpers.filledObstacles = 0;
     Game->helpers.savedScore = false;
     Game->helpers.filledMachineMatrix = false;
@@ -380,16 +380,17 @@ void initGame(game *Game, bool machineMode, bool manualFill, bool playAgain)
         Game->solution = NULL;
     }
     Game->helpers.gameStartTime = SDL_GetTicks();
+    Game->helpers.gameRemainingTime = MAX_PLAY_MINUTES * 60 * 1000; // 5 minutes in milliseconds
 
     printMatrix(Game->level + 5, Game->matrix);
 }
 
 void updateLevelAndScore(game *Game)
 {
-    if (Game->helpers.win == 0)
+    if (Game->helpers.roundWin == 0)
         return;
 
-    if (Game->helpers.win == 1)
+    if (Game->helpers.roundWin == 1)
     {
         int addedScore = Game->solution->noHit * 5 + Game->solution->hit * 10 + 100 * Game->level + Game->winStreak * 10;
         if (Game->level == Game->maxLevel)
@@ -397,7 +398,7 @@ void updateLevelAndScore(game *Game)
         Game->winStreak++;
         Game->loseStreak = 0;
     }
-    else if (Game->helpers.win == -1)
+    else if (Game->helpers.roundWin == -1)
     {
         Game->loseStreak++;
         Game->winStreak = 0;
@@ -418,7 +419,7 @@ void updateLevelAndScore(game *Game)
         Game->winStreak = 0;
         Game->loseStreak = 0;
     }
-    Game->helpers.win = 0;
+    Game->helpers.roundWin = 0;
     Game->helpers.filledMachineMatrix = false;
     Game->helpers.selectedI = -1;
     Game->helpers.selectedJ = -1;
@@ -445,6 +446,23 @@ void updateLevelAndScore(game *Game)
         }
     }
     printMatrix(Game->level + 5, Game->matrix);
+}
+
+bool updateGameTime(game *Game)
+{
+    if (Game->state == GameOver)
+        return true; // no need to update time in these states
+
+    int currentTime = SDL_GetTicks() - Game->helpers.gameStartTime;
+    Game->helpers.gameRemainingTime = MAX_PLAY_MINUTES * 60 * 1000 - currentTime;
+
+    if (Game->helpers.gameRemainingTime <= 0)
+    {
+
+        return true; // game over
+    }
+
+    return false; // game not over
 }
 
 /*

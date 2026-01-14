@@ -13,6 +13,7 @@
 #define CIRCLE_DRAW_TIME 500        // circle draw time in milliseconds
 #define FULL_PATH_SHOW_TIME 1500    // full path draw time in milliseconds
 #define MACHINE_SELECTING_TIME 2500 // machine selecting time in milliseconds
+#define MAX_PLAY_MINUTES 5          // max play minutes
 
 #define SCORES_FILE_PATH "assets/data/scores.txt" // scores file path
 
@@ -102,13 +103,14 @@ typedef struct helpers // control variables
     int creditsAnimationStartTime; // time when the credits animation started
     int creditsAnimationIndex;     // index of the credits animation
     int gameStartTime;             // time when the game started
+    int gameRemainingTime;         // remaining time of the game
     int pathDrawStartTime;         // time when the path started to be drawn
     int pathEndCircleTime;         // time when the path ended to be drawn
     int resultTime;                // time when the result state started
     int pauseTime;                 // time when the pause state started
     int machineModeSelectingTime;  // time when the machine mode selecting state started
     int filledObstacles;           // number of filled obstacles
-    int win;                       // 1 if win, -1 if lose, 0 if not finished
+    int roundWin;                  // 1 if win, -1 if lose, 0 if not finished
 
     bool savedScore;           // true if the score is saved in the file
     bool filledMachineMatrix;  // true if the machine matrix is filled
@@ -134,6 +136,7 @@ typedef struct buttonsHandle
     button MachineGameManualMode; // machine game manual mode button
     button TopPlayers;            // top players button
     button Credits;               // credits button
+    button Controlls;             // controlls button
 } buttonsHandle;
 
 typedef struct sounds_t // sounds struct (sound effects and background music)
@@ -146,6 +149,13 @@ typedef struct sounds_t // sounds struct (sound effects and background music)
 
 } sounds_t;
 
+typedef enum GameResult // game result enum
+{
+    Win,     // win state
+    Lose,    // lose state
+    TimeOut, // time out state
+} gameResult;
+
 typedef struct game // game struct (main game structure)
 {
     game_state state; // game state
@@ -156,10 +166,12 @@ typedef struct game // game struct (main game structure)
 
     int machineMatrix[MAX_MATRIX_SIZE][MAX_MATRIX_SIZE]; // for machine mode
 
-    int level;             // current level
-    int maxLevel;          // max level reached
-    int winStreak;         // win streak
-    int loseStreak;        // lose streak
+    int level;         // current level
+    int maxLevel;      // max level reached
+    int winStreak;     // win streak
+    int loseStreak;    // lose streak
+    gameResult result; // game result
+
     bool machineMode;      // machine mode on/off
     bool manualFill;       // manual fill on/off
     solution *solution;    // solution for current level
@@ -177,6 +189,7 @@ typedef enum Screen // screen enum
     MachineGameMode,       // machine game mode screen
     TopPlayers,            // top players screen
     Credits,               // credits screen
+    Controlls,             // controlls screen
 } screen;
 
 /**
@@ -329,3 +342,13 @@ void freePath(path *p);
  * @return void
  */
 void printMatrix(int n, int matrix[MAX_N][MAX_N]);
+
+/**
+ * @brief Update the game time
+ *
+ * (Updates the game time and checks if the game is over)
+ *
+ * @param Game: pointer to the game structure
+ * @return bool: true if the game is over, false otherwise
+ */
+bool updateGameTime(game *Game);

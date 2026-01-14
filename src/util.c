@@ -57,6 +57,11 @@ date_t getCurrentDate()
 
 char *formatTime(int ms)
 {
+    if (ms < 0)
+    {
+        ms = 0; // Ensure non-negative time
+    }
+
     int seconds = ms / 1000;
     int minutes = seconds / 60;
     seconds %= 60;

@@ -18,6 +18,8 @@
 
 #define DEV_1_NAME "Yahiaoui Abderrahmane"
 #define DEV_2_NAME "Oubyi Mohamed Yacine"
+#define DEV_3_NAME "Debah Mahdi Islem"
+#define DEV_4_NAME "Oukili Mohamed Djazil"
 
 #define RESPONSABLE_TEACHER_NAME "Mr. Cherif Smaili"
 
@@ -64,6 +66,8 @@
 #define DISPLAY_BOX_COLOR 190, 121, 79, 255 // Display Box Color (Brown)
 
 #define FONT_COLOR 0, 0, 0, 255 // Default Font Color (Black)
+
+#define WHITE_COLOR 255, 255, 255, 255 // White Color (White)
 
 #define BUTTON_PRIMARY_COLOR PATH_COLOR       // Button Primary Color (Turquoise)
 #define BUTTON_SECONDARY_COLOR 255, 0, 0, 255 // Button Secondary Color (Red)
@@ -225,6 +229,18 @@ void drawCredits(SDL_Renderer *renderer, game *Game);
  * @return void
  */
 void drawTopPlayers(SDL_Renderer *renderer, game *Game);
+
+/**
+ * @brief draw controlls
+ *
+ *  (Draws the controlls screen)
+ *
+ * @param renderer: SDL_Renderer pointer
+ * @param Game: pointer to the game structure
+ * @return void
+ */
+
+void drawControlls(SDL_Renderer *renderer, game *Game);
 
 /**
  * @brief Choose machine game mode drawing

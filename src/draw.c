@@ -150,6 +150,104 @@ void writeText(SDL_Renderer *renderer, char *fontPath, char *text, int x, int y,
     SDL_DestroyTexture(texture);
 }
 
+void writeTextRotated(SDL_Renderer *renderer, char *fontPath, char *text, int x, int y, int size, int r, int g, int b, int a, double angle)
+{
+    if (!text || text[0] == '\0')
+    {
+        return; // Don't render anything if the text is empty
+    }
+
+    TTF_Font *font = TTF_OpenFont(fontPath, size);
+    if (!font)
+    {
+        printf("TTF_OpenFont Error: %s\n", TTF_GetError());
+        return;
+    }
+
+    SDL_Color color = {r, g, b, a};
+
+    SDL_Surface *surface = TTF_RenderUTF8_Blended(font, text, color); // use Blended for better quality
+    if (!surface)
+    {
+        printf("TTF_RenderUTF8 Error: %s\n", TTF_GetError());
+        TTF_CloseFont(font);
+        return;
+    }
+
+    SDL_Texture *texture = SDL_CreateTextureFromSurface(renderer, surface);
+    if (!texture)
+    {
+        printf("SDL_CreateTextureFromSurface Error: %s\n", SDL_GetError());
+        SDL_FreeSurface(surface);
+        TTF_CloseFont(font);
+        return;
+    }
+
+    SDL_Rect dstRect = {x, y, surface->w, surface->h};
+
+    SDL_FreeSurface(surface); // We no longer need the surface
+
+    // Rotate around the center of the text
+    SDL_Point center = {dstRect.w / 2, dstRect.h / 2};
+
+    SDL_RenderCopyEx(renderer, texture, NULL, &dstRect, angle, &center, SDL_FLIP_NONE);
+
+    SDL_DestroyTexture(texture);
+    TTF_CloseFont(font);
+}
+
+void writeTextNeon(SDL_Renderer *renderer, char *fontPath, char *text, int x, int y, int size,
+                   int glowR, int glowG, int glowB, int glowA, int textR, int textG, int textB, int textA,
+                   double angle)
+{
+    if (!text || text[0] == '\0')
+        return;
+
+    TTF_Font *font = TTF_OpenFont(fontPath, size);
+    if (!font)
+    {
+        printf("TTF_OpenFont Error: %s\n", TTF_GetError());
+        return;
+    }
+
+    SDL_Color glowColor = {glowR, glowG, glowB, glowA};
+    SDL_Color textColor = {textR, textG, textB, textA};
+
+    SDL_Surface *textSurface = TTF_RenderUTF8_Blended(font, text, textColor);
+    SDL_Surface *glowSurface = TTF_RenderUTF8_Blended(font, text, glowColor);
+
+    if (!textSurface || !glowSurface)
+    {
+        printf("Text render error: %s\n", TTF_GetError());
+        TTF_CloseFont(font);
+        return;
+    }
+
+    SDL_Texture *textTexture = SDL_CreateTextureFromSurface(renderer, textSurface);
+    SDL_Texture *glowTexture = SDL_CreateTextureFromSurface(renderer, glowSurface);
+
+    SDL_Rect dstRect = {x, y, textSurface->w, textSurface->h};
+    SDL_Point center = {dstRect.w / 2, dstRect.h / 2};
+
+    // Simulate glow by rendering glowTexture multiple times with offsets
+    int maxGlowLayers = 6;
+    for (int i = 1; i <= maxGlowLayers; i++)
+    {
+        SDL_Rect glowRect = {x - i, y - i, dstRect.w + 2 * i, dstRect.h + 2 * i};
+        SDL_SetTextureAlphaMod(glowTexture, glowA / (i + 1)); // Decrease alpha as we go outward
+        SDL_RenderCopyEx(renderer, glowTexture, NULL, &glowRect, angle, &center, SDL_FLIP_NONE);
+    }
+
+    // Render main text on top
+    SDL_RenderCopyEx(renderer, textTexture, NULL, &dstRect, angle, &center, SDL_FLIP_NONE);
+
+    SDL_DestroyTexture(textTexture);
+    SDL_DestroyTexture(glowTexture);
+    SDL_FreeSurface(textSurface);
+    SDL_FreeSurface(glowSurface);
+    TTF_CloseFont(font);
+}
+
 void drawButton(SDL_Renderer *renderer, button *Button)
 {
     int x = Button->centerX;
@@ -247,6 +345,13 @@ void drawMainMenu(SDL_Renderer *renderer, game *Game)
     writeText(renderer, GAMEPAUSED_FONT, text, WINDOW_WIDTH / 2 - w / 2 - logoSize / 2, WINDOW_HEIGHT / 8, fontSize, FONT_COLOR);
     drawImage(renderer, NOBG_ICON_PATH, WINDOW_WIDTH / 2 + w / 2 - logoSize / 2, WINDOW_HEIGHT / 8 - logoSize / 3, logoSize, logoSize);
 
+    fontSize = 25;
+    int of = 25;
+
+    // writeTextRotated(renderer, GAMEPAUSED_FONT, "MicroJam Edition", WINDOW_WIDTH / 2 + w / 3 + of, WINDOW_HEIGHT / 8 + logoSize / 3 + of, fontSize, 128, 0, 128, 255, -50);
+
+    writeTextNeon(renderer, GAMEPAUSED_FONT, "MicroJam Edition", WINDOW_WIDTH / 2 + w / 3 + of, WINDOW_HEIGHT / 8 + logoSize / 3 + of, fontSize, 220, 220, 220, 255, 128, 0, 128, 255, -50);
+
     // play button
     button playerGameModeButton = {
         WINDOW_WIDTH / 2,
@@ -265,8 +370,8 @@ void drawMainMenu(SDL_Renderer *renderer, game *Game)
     Game->buttons.PlayerGameMode = playerGameModeButton;
     drawButton(renderer, &playerGameModeButton);
 
-    // machine button
-    button machineGameModeButton = {
+    // controlls button
+    button ControllsButton = {
         WINDOW_WIDTH / 2,
         WINDOW_HEIGHT / 2 + 100,
         200,
@@ -276,13 +381,13 @@ void drawMainMenu(SDL_Renderer *renderer, game *Game)
         {BUTTON_LABEL_COLOR},
         {BUTTON_OUTLINE_COLOR},
         BUTTON_OUTLINE_THICKNESS,
-        "Machine Mode",
+        "Controlls",
         ROBOT_ICON_PATH
 
     };
-    Game->buttons.MachineGameMode = machineGameModeButton;
+    Game->buttons.Controlls = ControllsButton;
 
-    drawButton(renderer, &machineGameModeButton);
+    drawButton(renderer, &ControllsButton);
 
     // top players button
     button topPlayersButton = {
@@ -360,50 +465,60 @@ void drawCredits(SDL_Renderer *renderer, game *Game)
     w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
     writeText(renderer, GAMEPAUSED_FONT, text, WINDOW_WIDTH / 2 - w / 2, y, fontSize, FONT_COLOR);
 
-    /*Responsable Teacher*/
-    y += 100;
-
-    sprintf(text, "Responsable Teacher:");
-    w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
-    writeText(renderer, GAMEPAUSED_FONT, text, WINDOW_WIDTH / 2 - w / 2, y, fontSize, 255, 0, 0, 255);
-
-    for (int k = 0; k < 3; k++)
-        SDL_RenderDrawLine(renderer, WINDOW_WIDTH / 2 - w / 2, y + fontSize + k, WINDOW_WIDTH / 2 + w / 2, y + fontSize + k);
     y += 50;
-    sprintf(text, RESPONSABLE_TEACHER_NAME);
-
+    sprintf(text, DEV_3_NAME);
     w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
-
     writeText(renderer, GAMEPAUSED_FONT, text, WINDOW_WIDTH / 2 - w / 2, y, fontSize, FONT_COLOR);
+
+    y += 50;
+    sprintf(text, DEV_4_NAME);
+    w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
+    writeText(renderer, GAMEPAUSED_FONT, text, WINDOW_WIDTH / 2 - w / 2, y, fontSize, FONT_COLOR);
+
+    /*Responsable Teacher*/
+    // y += 100;
+
+    // sprintf(text, "Responsable Teacher:");
+    // w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
+    // writeText(renderer, GAMEPAUSED_FONT, text, WINDOW_WIDTH / 2 - w / 2, y, fontSize, 255, 0, 0, 255);
+
+    // for (int k = 0; k < 3; k++)
+    //     SDL_RenderDrawLine(renderer, WINDOW_WIDTH / 2 - w / 2, y + fontSize + k, WINDOW_WIDTH / 2 + w / 2, y + fontSize + k);
+    // y += 50;
+    // sprintf(text, RESPONSABLE_TEACHER_NAME);
+
+    // w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
+
+    // writeText(renderer, GAMEPAUSED_FONT, text, WINDOW_WIDTH / 2 - w / 2, y, fontSize, FONT_COLOR);
 
     /*Special Thanks*/
 
-    y += 100;
+    // y += 100;
 
-    sprintf(text, "Special Thanks to:");
+    // sprintf(text, "Special Thanks to:");
 
-    w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
+    // w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
 
-    writeText(renderer, GAMEPAUSED_FONT, text, WINDOW_WIDTH / 2 - w / 2, y, fontSize, 255, 0, 0, 255);
+    // writeText(renderer, GAMEPAUSED_FONT, text, WINDOW_WIDTH / 2 - w / 2, y, fontSize, 255, 0, 0, 255);
 
-    for (int k = 0; k < 3; k++)
-        SDL_RenderDrawLine(renderer, WINDOW_WIDTH / 2 - w / 2, y + fontSize + k, WINDOW_WIDTH / 2 + w / 2, y + fontSize + k);
+    // for (int k = 0; k < 3; k++)
+    //     SDL_RenderDrawLine(renderer, WINDOW_WIDTH / 2 - w / 2, y + fontSize + k, WINDOW_WIDTH / 2 + w / 2, y + fontSize + k);
 
-    y += 50;
+    // y += 50;
 
-    sprintf(text, SPECIAL_THANKS_1_Name);
+    // sprintf(text, SPECIAL_THANKS_1_Name);
 
-    w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
+    // w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
 
-    writeText(renderer, GAMEPAUSED_FONT, text, WINDOW_WIDTH / 2 - w / 2, y, fontSize, FONT_COLOR);
+    // writeText(renderer, GAMEPAUSED_FONT, text, WINDOW_WIDTH / 2 - w / 2, y, fontSize, FONT_COLOR);
 
-    y += 50;
+    // y += 50;
 
-    sprintf(text, SPECIAL_THANKS_2_Name);
+    // sprintf(text, SPECIAL_THANKS_2_Name);
 
-    w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
+    // w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
 
-    writeText(renderer, GAMEPAUSED_FONT, text, WINDOW_WIDTH / 2 - w / 2, y, fontSize, FONT_COLOR);
+    // writeText(renderer, GAMEPAUSED_FONT, text, WINDOW_WIDTH / 2 - w / 2, y, fontSize, FONT_COLOR);
 
     y += 250;
     fontSize = 60;
@@ -434,6 +549,64 @@ void drawCredits(SDL_Renderer *renderer, game *Game)
         Game->helpers.creditsAnimationStartTime = 0;
         y = WINDOW_HEIGHT;
     }
+
+    // back button in the top left corner
+    button backButton = {
+        60,
+        60,
+        100,
+        50,
+        {BUTTON_PRIMARY_COLOR},
+        {BUTTON_HOVER_COLOR},
+        {BUTTON_LABEL_COLOR},
+        {BUTTON_OUTLINE_COLOR},
+        BUTTON_OUTLINE_THICKNESS,
+        "back",
+        BACK_ICON_PATH};
+    Game->buttons.MainMenu = backButton;
+    drawButton(renderer, &backButton);
+}
+
+void drawControlls(SDL_Renderer *renderer, game *Game)
+{
+
+    // title
+    char text[100];
+
+    int fontSize = 90;
+
+    sprintf(text, "Keyboard Controlls");
+
+    int w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
+
+    writeText(renderer, GAMEPAUSED_FONT, text, WINDOW_WIDTH / 2 - w / 2, WINDOW_HEIGHT / 12, fontSize, FONT_COLOR);
+
+    fontSize = 30;
+    // controlls
+    sprintf(text, "Select a ball using Keyboard Arrow Keys with Enter");
+    int y = WINDOW_HEIGHT / 5 + 100;
+    w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
+    int x = WINDOW_WIDTH / 2 - w / 2;
+
+    writeText(renderer, GAMEPAUSED_FONT, text, x, y, fontSize, WHITE_COLOR);
+
+    y += 100;
+    sprintf(text, "Skip Path Drawing: Key 'S'");
+    w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
+    x = WINDOW_WIDTH / 2 - w / 2;
+    writeText(renderer, GAMEPAUSED_FONT, text, x, y, fontSize, WHITE_COLOR);
+
+    y += 100;
+    sprintf(text, "Pause Game: Key 'P'");
+    w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
+    x = WINDOW_WIDTH / 2 - w / 2;
+    writeText(renderer, GAMEPAUSED_FONT, text, x, y, fontSize, WHITE_COLOR);
+
+    y += 100;
+    sprintf(text, "Quit Game: Key 'F10'");
+    w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
+    x = WINDOW_WIDTH / 2 - w / 2;
+    writeText(renderer, GAMEPAUSED_FONT, text, x, y, fontSize, WHITE_COLOR);
 
     // back button in the top left corner
     button backButton = {
@@ -745,7 +918,7 @@ void drawGrid(SDL_Renderer *renderer, game *Game)
                     SDL_SetRenderDrawColor(renderer, SMALL_CIRCLE_COLOR);
                 }
             }
-            else if (Game->state == Result && Game->helpers.win == -1)
+            else if (Game->state == Result && Game->helpers.roundWin == -1)
             {
                 if (Game->helpers.selectedI == i && Game->helpers.selectedJ == j)
                     SDL_SetRenderDrawColor(renderer, WRONG_CIRCLE_COLOR);
@@ -782,7 +955,7 @@ void drawGrid(SDL_Renderer *renderer, game *Game)
                     SDL_SetRenderDrawColor(renderer, SMALL_CIRCLE_COLOR);
                 }
             }
-            else if (Game->state == Result && Game->helpers.win == -1)
+            else if (Game->state == Result && Game->helpers.roundWin == -1)
             {
                 if (Game->helpers.selectedI == j && Game->helpers.selectedJ == i)
                     SDL_SetRenderDrawColor(renderer, WRONG_CIRCLE_COLOR);
@@ -1034,9 +1207,12 @@ void drawSideBar(SDL_Renderer *renderer, game *Game)
     writeText(renderer, GAMEPAUSED_FONT, text, timeRect.x + timeRect.w / 2 - w / 2, timeRect.y + fontSize / 2, fontSize, FONT_COLOR);
 
     SDL_Rect timeDisplay = {timeRect.x + timeRect.w / 2 - displayBoxWidth / 2, timeRect.y + 2 * fontSize, displayBoxWidth, fontSize};
-    char *timeStr = formatTime(SDL_GetTicks() - Game->helpers.gameStartTime);
+
+    bool lastTime = Game->helpers.gameRemainingTime <= 30 * 1000;
+
+    char *timeStr = formatTime(Game->helpers.gameRemainingTime);
     sprintf(text, "%s", timeStr);
-    free(timeStr); 
+    free(timeStr);
 
     w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
     SDL_SetRenderDrawColor(renderer, DISPLAY_BOX_COLOR);
@@ -1049,7 +1225,13 @@ void drawSideBar(SDL_Renderer *renderer, game *Game)
         SDL_Rect rect = {timeDisplay.x + i, timeDisplay.y + i, timeDisplay.w - 2 * i, timeDisplay.h - 2 * i};
         SDL_RenderDrawRect(renderer, &rect);
     }
-    writeText(renderer, GAMEPAUSED_FONT, text, timeDisplay.x + timeDisplay.w / 2 - w / 2, timeDisplay.y, fontSize, FONT_COLOR);
+    if (lastTime)
+    {
+        writeText(renderer, GAMEPAUSED_FONT, text, timeDisplay.x + timeDisplay.w / 2 - w / 2, timeDisplay.y, fontSize, 255, 0, 0, 255); // red color for last 30 seconds
+    }
+    else
+
+        writeText(renderer, GAMEPAUSED_FONT, text, timeDisplay.x + timeDisplay.w / 2 - w / 2, timeDisplay.y, fontSize, FONT_COLOR);
 
     // draw the buttons
 
@@ -1160,12 +1342,31 @@ void drawGameOver(SDL_Renderer *renderer, game *Game)
 
     // you won if game->level = maxLevel or you lost if game->level = 0
     fontSize = 45;
-
-    sprintf(text, "You %s The Game", Game->level == 0 ? "Lost" : "Won");
+    switch (Game->result)
+    {
+    case Win:
+        sprintf(text, "You Won The Game");
+        break;
+    case Lose:
+        sprintf(text, "You Lost The Game");
+        break;
+    case TimeOut:
+        sprintf(text, "You Ran Out Of Time");
+        break;
+    }
 
     w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
 
-    SDL_Color color = Game->level == 0 ? (SDL_Color){255, 0, 0, 255} : (SDL_Color){0, 255, 0, 255};
+    SDL_Color color = {255, 0, 0, 255};
+
+    if (Game->result == Win)
+    {
+        color = (SDL_Color){0, 255, 0, 255};
+    }
+    else if (Game->result == TimeOut)
+    {
+        color = (SDL_Color){255, 165, 0, 255}; // orange for timeout
+    }
 
     writeText(renderer, GAMEPAUSED_FONT, text, WINDOW_WIDTH / 2 - w / 2, WINDOW_HEIGHT / 3, fontSize, color.r, color.g, color.b, color.a);
 

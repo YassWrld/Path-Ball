@@ -20,6 +20,10 @@ void handleEvents(SDL_Event event, SDL_Renderer *renderer, screen *Screen, game 
     case Credits:
         handleCredits(event, renderer, Screen, Game);
         break;
+
+    case Controlls:
+        handleControlls(event, renderer, Screen, Game);
+        break;
     }
 }
 
@@ -256,11 +260,11 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
             if (key == SDLK_RETURN)
             {
                 if (Game->solution->endI == Game->helpers.selectedI && Game->solution->endJ == Game->helpers.selectedJ)
-                    Game->helpers.win = 1;
+                    Game->helpers.roundWin = 1;
                 else
-                    Game->helpers.win = -1;
+                    Game->helpers.roundWin = -1;
 
-                Game->helpers.win == -1 ? playSoundEffect(Game->sounds.lose) : playSoundEffect(Game->sounds.win);
+                Game->helpers.roundWin == -1 ? playSoundEffect(Game->sounds.lose) : playSoundEffect(Game->sounds.win);
                 Game->state = Result;
                 return;
             }
@@ -313,12 +317,12 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
             if (Game->solution->endI == i && Game->solution->endJ == j)
             {
 
-                Game->helpers.win = 1;
+                Game->helpers.roundWin = 1;
                 playSoundEffect(Game->sounds.win);
             }
             else
             {
-                Game->helpers.win = -1;
+                Game->helpers.roundWin = -1;
                 playSoundEffect(Game->sounds.lose);
             }
             Game->helpers.selectedI = i;
@@ -346,11 +350,11 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
             if (Game->solution->endI == i && Game->solution->endJ == j)
             {
 
-                Game->helpers.win = 1;
+                Game->helpers.roundWin = 1;
             }
             else if (Game->solution->startI != i || Game->solution->startJ != j)
             {
-                Game->helpers.win = -1;
+                Game->helpers.roundWin = -1;
             }
             Game->state = Result;
             return;
@@ -386,6 +390,12 @@ void handleMainMenu(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
     {
         Game->helpers.creditsAnimationStartTime = 0;
         *Screen = Credits;
+        return;
+    }
+
+    if (isClickInButton(event, Game, Game->buttons.Controlls))
+    {
+        *Screen = Controlls;
         return;
     }
 }
@@ -426,6 +436,20 @@ void handleTopPlayers(SDL_Event event, SDL_Renderer *renderer, screen *Screen, g
     if (isClickInButton(event, Game, Game->buttons.MainMenu))
     {
 
+        *Screen = MainMenu;
+        return;
+    }
+}
+
+void handleControlls(SDL_Event event, SDL_Renderer *renderer, screen *Screen, game *Game)
+{
+    if (event.type != SDL_MOUSEBUTTONUP)
+        return;
+    if (event.button.button != SDL_BUTTON_LEFT)
+        return;
+
+    if (isClickInButton(event, Game, Game->buttons.MainMenu))
+    {
         *Screen = MainMenu;
         return;
     }

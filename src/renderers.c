@@ -7,7 +7,7 @@ void renderScreens(SDL_Renderer *renderer, screen Screen, game *Game)
     SDL_RenderClear(renderer);
 
     drawBlurredBackground(renderer);
-    
+
     switch (Screen)
     {
     case MainMenu:
@@ -28,11 +28,22 @@ void renderScreens(SDL_Renderer *renderer, screen Screen, game *Game)
     case Credits:
         renderCreditsScreen(renderer, Game);
         break;
+
+    case Controlls:
+        renderControllsScreen(renderer, Game);
+        break;
     }
     SDL_RenderPresent(renderer);
 }
 void renderGameModeScreen(SDL_Renderer *renderer, game *Game)
 {
+    bool timeIsOver = updateGameTime(Game);
+
+    if (timeIsOver && Game->state != Result && Game->state != GameOver)
+    {
+        Game->state = Result;
+        Game->result = TimeOut;
+    }
 
     switch (Game->state)
     {
@@ -92,9 +103,25 @@ void renderGameModeScreen(SDL_Renderer *renderer, game *Game)
 
         updateLevelAndScore(Game);
 
-        Game->state = (Game->level == 0 || Game->level == MAX_LEVEL)
-                          ? GameOver
-                          : (Game->manualFill ? Filling : Memorizing);
+        if (timeIsOver)
+        {
+            Game->state = GameOver;
+            Game->result = TimeOut;
+        }
+        else if (Game->level == 0)
+        {
+            Game->state = GameOver;
+            Game->result = Lose;
+        }
+        else if (Game->level == MAX_LEVEL)
+        {
+            Game->state = GameOver;
+            Game->result = Win;
+        }
+        else
+        {
+            Game->state = Game->manualFill ? Filling : Memorizing;
+        }
 
         if (Game->state == GameOver && !Game->helpers.savedScore && !Game->machineMode && Game->player.score != 0)
         {
@@ -129,6 +156,13 @@ void renderChooseMachineGameModeScreen(SDL_Renderer *renderer, game *Game)
 
 void renderCreditsScreen(SDL_Renderer *renderer, game *Game)
 {
-   
+
     drawCredits(renderer, Game);
+}
+
+
+
+void renderControllsScreen(SDL_Renderer *renderer, game *Game)
+{
+    drawControlls(renderer, Game);
 }
