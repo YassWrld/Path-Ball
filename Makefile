@@ -1,15 +1,17 @@
-ifeq ($(OS),Windows_NT) 
+ifeq ($(OS),Windows_NT)
+ifeq ($(MSYSTEM),)
+# Native Windows (cmd / PowerShell)
 all: clean build run
 
 current_date := $(shell powershell Get-Date -Format "-dd-MM-HH-mm-ss")
 
-sdlPath := C:\dev\SDL2
+sdlPath ?= C:\dev\SDL2
 src := src/*.c
-linkers = -lmingw32 -lSDL2main -lSDL2 -lSDL2_ttf -lSDL2_image -lSDL2_mixer  
+linkers = -lmingw32 -lSDL2main -lSDL2 -lSDL2_ttf -lSDL2_image -lSDL2_mixer
 includes = -I include -I $(sdlPath)\include -I $(sdlPath)\include\SDL2
 libs = -L $(sdlPath)\lib
 flags := -Wall -std=c17 -Werror -pedantic -mwindows
-resources := assets\windows\resources.res 
+resources := assets\windows\resources.res
 
 build:
 	gcc $(src) $(resources) $(includes) $(libs) $(linkers) $(flags) -o "bin/game.exe"
@@ -17,8 +19,8 @@ build:
 run:
 	@echo Run started...
 	.\bin\game.exe
-	
-testBuild: 
+
+testBuild:
 	gcc $(src) $(resources) $(includes) $(libs) $(linkers) $(flags) -o "bin/game${current_date}.exe"
 
 testRun:
@@ -46,32 +48,63 @@ files := $(wildcard src/*.c)
 webs:
 	emcc $(files) -o web/static/game.html -I include -s USE_SDL=2 -s USE_SDL_IMAGE=2 -s SDL2_IMAGE_FORMATS='["png"]' -s USE_SDL_TTF=2 -s USE_SDL_MIXER=2 -sINITIAL_MEMORY=83886080 --preload-file assets
 
-else 
-# Compiler
-CC = gcc
+else
+# MSYS2 MinGW-w64 (used locally with MSYS2 and in Windows CI/CD)
+CC ?= gcc
+SRC_FILES := $(wildcard src/*.c)
+RESOURCES := assets/windows/resources.res
+TARGET := bin/game.exe
 
-# Directories
-SRC_DIR = src
-INCLUDE_DIR = include
-BIN_DIR = bin
+CFLAGS := -Iinclude -std=c17 -Wall -O2 -mwindows $(shell sdl2-config --cflags)
+LDFLAGS := $(shell sdl2-config --libs) -lSDL2_image -lSDL2_ttf -lSDL2_mixer -lm
 
-# Source files
-SRC_FILES = $(wildcard $(SRC_DIR)/*.c)
-OBJ_FILES = $(patsubst $(SRC_DIR)/%.c, $(BIN_DIR)/%.o, $(SRC_FILES))
+.PHONY: all build run clean
 
-# Compiler flags
-CFLAGS = -I$(INCLUDE_DIR) -g -Wall `sdl2-config --cflags` -lSDL2_mixer -lSDL2_ttf -lSDL2_image -lSDL2_gfx
-LDFLAGS = `sdl2-config --libs`
+all: build
 
-# Target binary
-TARGET = $(BIN_DIR)/game
+build: $(TARGET)
 
-all: $(TARGET)
+$(TARGET): $(SRC_FILES) $(RESOURCES)
+	@mkdir -p bin
+	$(CC) $(SRC_FILES) $(RESOURCES) -o $@ $(CFLAGS) $(LDFLAGS)
+
+run: $(TARGET)
+	./$(TARGET)
+
+clean:
+	rm -f $(TARGET)
+endif
+
+else
+# Linux and macOS
+CC ?= gcc
+SRC_DIR := src
+INCLUDE_DIR := include
+BIN_DIR := bin
+
+SRC_FILES := $(wildcard $(SRC_DIR)/*.c)
+OBJ_FILES := $(patsubst $(SRC_DIR)/%.c, $(BIN_DIR)/%.o, $(SRC_FILES))
+
+SDL_CFLAGS := $(shell sdl2-config --cflags)
+SDL_LDFLAGS := $(shell sdl2-config --libs)
+
+CFLAGS := -I$(INCLUDE_DIR) -std=c17 -Wall -O2 $(SDL_CFLAGS)
+LDFLAGS := $(SDL_LDFLAGS) -lSDL2_mixer -lSDL2_ttf -lSDL2_image -lm
+
+TARGET := $(BIN_DIR)/game
+
+.PHONY: all build run clean
+
+all: build
+
+build: $(TARGET)
 
 $(TARGET): $(OBJ_FILES)
-	$(CC) $^ -o $@ $(CFLAGS) $(LDFLAGS)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $^ -o $@ $(LDFLAGS)
 
 $(BIN_DIR)/%.o: $(SRC_DIR)/%.c
+	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 run: $(TARGET)
@@ -79,6 +112,4 @@ run: $(TARGET)
 
 clean:
 	rm -rf $(BIN_DIR)/*.o $(TARGET)
-
-.PHONY: all run clean
 endif

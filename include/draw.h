@@ -5,6 +5,9 @@
 #include <stdio.h>
 #include <stdbool.h>
 #include <math.h>
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 #include <SDL2/SDL.h>
 
 #include <SDL2/SDL_ttf.h>
@@ -14,7 +17,7 @@
 #include "logic.h"
 
 #define GAME_TITLE "Path Ball"
-#define GAME_VERSION "Version 1.0.0"
+#define GAME_VERSION "Version 1.1.0"
 
 #define DEV_1_NAME "Yahiaoui Abderrahmane"
 #define DEV_2_NAME "Oubyi Mohamed Yacine"
@@ -409,6 +412,13 @@ bool compareColor(SDL_Color color, int r, int g, int b, int a);
  * @return int: width of the text
  */
 int mesureTextWidth(char *fontPath, char *text, int size);
+
+/**
+ * @brief Releases cached fonts, textures, and pre-rendered background
+ *
+ * @return void
+ */
+void clearDrawCache(void);
 
 /**
  * @brief Check if a click event occurs inside a button

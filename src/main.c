@@ -31,8 +31,10 @@ int main(int argc, char *argv[])
     loadAllSounds(&Game);         // Load all sounds (music and effects) into the game structure
     playMusic(Game.sounds.music); // Play the background music (infinite loop)
 
+    const Uint32 frameDelay = 1000 / fps;
     while (!quit) // While application is running
     {
+        Uint32 frameStart = SDL_GetTicks();
 
         while (SDL_PollEvent(&e) != 0) // Handle events on queue
         {
@@ -40,7 +42,9 @@ int main(int argc, char *argv[])
         }
         renderScreens(renderer, Screen, &Game); // Render all screens
 
-        graycefulDelay(1000 / fps); // Cap the frame rate
+        Uint32 frameTime = SDL_GetTicks() - frameStart;
+        if (frameTime < frameDelay)
+            graycefulDelay(frameDelay - frameTime); // Cap the frame rate
     }
 
     return QuitSDL(&window, &renderer); // Quit SDL

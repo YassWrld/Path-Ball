@@ -1,0 +1,15 @@
+services:
+  path-ball:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: path-ball:local
+    environment:
+      - DISPLAY=${DISPLAY:-:0}
+      - WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-}
+      - XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/tmp}
+      - SDL_AUDIODRIVER=${SDL_AUDIODRIVER:-dummy}
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - ./assets/data/scores.txt:/app/assets/data/scores.txt:rw
+    network_mode: none

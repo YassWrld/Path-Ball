@@ -1,4 +1,5 @@
 #include "handlers.h"
+#include <stdint.h>
 void handleEvents(SDL_Event event, SDL_Renderer *renderer, screen *Screen, game *Game, int *quit)
 {
     handleGlobal(event, quit);
@@ -94,7 +95,8 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
         {
             int addTime = SDL_GetTicks() - Game->helpers.pauseTime;
 
-            Game->helpers.memorizingStartTime += addTime;
+            if (Game->helpers.memorizingStartTime != 0)
+                Game->helpers.memorizingStartTime += addTime;
             Game->helpers.gameStartTime += addTime;
             if (Game->helpers.pathDrawStartTime != 0)
                 Game->helpers.pathDrawStartTime += addTime;
@@ -102,7 +104,7 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
             if (Game->helpers.pathEndCircleTime != 0)
                 Game->helpers.pathEndCircleTime += addTime;
 
-            if (Game->helpers.selectedMachineStart != 0)
+            if (Game->helpers.machineModeSelectingTime != 0)
                 Game->helpers.machineModeSelectingTime += addTime;
 
             Game->helpers.pauseTime = 0;
@@ -114,10 +116,13 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
 
     if (isClickInButton(event, Game, Game->buttons.MainMenu))
     {
+        if (Game->state == TextInput)
+            SDL_StopTextInput();
         if (Game->player.score != 0 && !Game->machineMode && !Game->helpers.savedScore)
         {
             insertScore(Game->player);
             Game->helpers.updatedTopPlayers = true;
+            Game->helpers.savedScore = true;
         }
         *Screen = MainMenu;
         return;
@@ -265,26 +270,28 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
                 return;
             }
 
+            int maxPort = 10 + 4 * (n - 2);
             if (event.key.keysym.sym == SDLK_RIGHT || event.key.keysym.sym == SDLK_DOWN)
             {
                 Game->helpers.selected++;
-                if (Game->helpers.selected == Game->solution->start)
-                    Game->helpers.selected++;
             }
             else if (event.key.keysym.sym == SDLK_LEFT || event.key.keysym.sym == SDLK_UP)
             {
                 Game->helpers.selected--;
-                if (Game->helpers.selected == Game->solution->start)
-                    Game->helpers.selected--;
             }
 
             if (Game->helpers.selected < 11)
-                Game->helpers.selected = 10 + 4 * (n - 2);
-            else if (Game->helpers.selected > 10 + 4 * (n - 2))
+                Game->helpers.selected = maxPort;
+            else if (Game->helpers.selected > maxPort)
                 Game->helpers.selected = 11;
 
             if (Game->helpers.selected == Game->solution->start)
-                key == SDLK_RIGHT ? Game->helpers.selected++ : Game->helpers.selected--;
+            {
+                if (key == SDLK_RIGHT || key == SDLK_DOWN)
+                    Game->helpers.selected = (Game->helpers.selected >= maxPort) ? 11 : Game->helpers.selected + 1;
+                else
+                    Game->helpers.selected = (Game->helpers.selected <= 11) ? maxPort : Game->helpers.selected - 1;
+            }
 
             findStart(n, Game->matrix, Game->helpers.selected, &Game->helpers.selectedI, &Game->helpers.selectedJ);
             return;
@@ -328,12 +335,11 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
         }
 
         if (event.type == SDL_USEREVENT)
-
         {
             if (!Game->machineMode) // if machine mode is off, return (no machine input)
                 return;
-            int x = event.button.x; // get the click position
-            int y = event.button.y;
+            int x = (int)(intptr_t)event.user.data1; // get the virtual click position
+            int y = (int)(intptr_t)event.user.data2;
             int i, j;
             bool isOutside;
             getMatrixClick(renderer, x, y, Game->level + 5, &i, &j, &isOutside); // get the matrix position
@@ -343,12 +349,14 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
             if (i == -1 && j == -1) // if the click is outside the matrix
                 return;
 
+            if (Game->solution->startI == i && Game->solution->startJ == j)
+                return;
+
             if (Game->solution->endI == i && Game->solution->endJ == j)
             {
-
                 Game->helpers.win = 1;
             }
-            else if (Game->solution->startI != i || Game->solution->startJ != j)
+            else
             {
                 Game->helpers.win = -1;
             }

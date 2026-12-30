@@ -1,0 +1,254 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+      - 'V*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  APP_NAME: Path-Ball
+
+jobs:
+  build-windows:
+    name: Package Windows (x64)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-make
+            mingw-w64-x86_64-SDL2
+            mingw-w64-x86_64-SDL2_image
+            mingw-w64-x86_64-SDL2_ttf
+            mingw-w64-x86_64-SDL2_mixer
+            zip
+
+      - name: Build
+        run: make build
+
+      - name: Package Windows bundle
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          PKG_DIR="dist/${APP_NAME}-${TAG}-windows-x64"
+          mkdir -p "${PKG_DIR}/assets"
+
+          cp bin/game.exe "${PKG_DIR}/Path-Ball.exe"
+          cp -r assets/data assets/fonts assets/images assets/sounds "${PKG_DIR}/assets/"
+          cp README.md LICENSE "${PKG_DIR}/"
+
+          # Copy SDL2 and all transitive MinGW runtime DLLs
+          ldd bin/game.exe | awk '/\/mingw64\/bin\// { print $3 }' | sort -u | while read -r dll; do
+            cp -v "$dll" "${PKG_DIR}/"
+          done
+          # Ensure SDL2_image / SDL2_mixer / SDL2_ttf dynamically loaded format deps are bundled
+          for extra in /mingw64/bin/SDL2*.dll /mingw64/bin/libpng*.dll /mingw64/bin/zlib*.dll /mingw64/bin/libfreetype*.dll /mingw64/bin/libharfbuzz*.dll /mingw64/bin/libbz2*.dll /mingw64/bin/libbrotli*.dll /mingw64/bin/libmpg123*.dll; do
+            if [ -f "$extra" ]; then
+              cp -n "$extra" "${PKG_DIR}/" || true
+            fi
+          done
+
+          (cd dist && zip -r "${APP_NAME}-${TAG}-windows-x64.zip" "${APP_NAME}-${TAG}-windows-x64")
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-x64
+          path: dist/*.zip
+          if-no-files-found: error
+
+  build-linux:
+    name: Package Linux (x64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install SDL2 dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            libsdl2-dev \
+            libsdl2-image-dev \
+            libsdl2-ttf-dev \
+            libsdl2-mixer-dev
+
+      - name: Build
+        run: make build
+
+      - name: Package Linux bundle
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          PKG_DIR="dist/${APP_NAME}-${TAG}-linux-x64"
+          mkdir -p "${PKG_DIR}/assets"
+
+          cp bin/game "${PKG_DIR}/game"
+          chmod +x "${PKG_DIR}/game"
+          cp -r assets/data assets/fonts assets/images assets/sounds "${PKG_DIR}/assets/"
+          cp README.md LICENSE "${PKG_DIR}/"
+
+          cat > "${PKG_DIR}/run.sh" <<'EOF'
+          #!/usr/bin/env sh
+          cd "$(dirname "$0")" || exit 1
+          exec ./game
+          EOF
+          chmod +x "${PKG_DIR}/run.sh"
+
+          cat > "${PKG_DIR}/LINUX_DEPS.txt" <<'EOF'
+          Required runtime libraries on Linux:
+            - Debian/Ubuntu: sudo apt install libsdl2-2.0-0 libsdl2-image-2.0-0 libsdl2-ttf-2.0-0 libsdl2-mixer-2.0-0
+            - Fedora:        sudo dnf install SDL2 SDL2_image SDL2_ttf SDL2_mixer
+            - Arch:          sudo pacman -S sdl2 sdl2_image sdl2_ttf sdl2_mixer
+
+          Run the game with:
+            ./run.sh
+          EOF
+
+          tar -C dist -czf "dist/${APP_NAME}-${TAG}-linux-x64.tar.gz" "${APP_NAME}-${TAG}-linux-x64"
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-x64
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  build-macos:
+    name: Package macOS (arm64)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install SDL2 dependencies
+        run: brew install sdl2 sdl2_image sdl2_ttf sdl2_mixer dylibbundler
+
+      - name: Build
+        run: make build
+
+      - name: Package macOS .app bundle
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#[vV]}"
+          STAGE_DIR="dist/${APP_NAME}-${TAG}-macos-arm64"
+          APP_DIR="${STAGE_DIR}/Path Ball.app"
+          mkdir -p "${APP_DIR}/Contents/MacOS" "${APP_DIR}/Contents/Resources/assets" "${APP_DIR}/Contents/Frameworks"
+
+          cp bin/game "${APP_DIR}/Contents/MacOS/path-ball"
+          chmod +x "${APP_DIR}/Contents/MacOS/path-ball"
+
+          # Launcher ensures cwd is Contents/Resources so relative assets/ paths resolve
+          cat > "${APP_DIR}/Contents/MacOS/PathBall" <<'EOF'
+          #!/usr/bin/env sh
+          DIR="$(cd "$(dirname "$0")" && pwd)"
+          cd "${DIR}/../Resources" || exit 1
+          exec "${DIR}/path-ball"
+          EOF
+          chmod +x "${APP_DIR}/Contents/MacOS/PathBall"
+
+          cp -r assets/data assets/fonts assets/images assets/sounds "${APP_DIR}/Contents/Resources/assets/"
+          cp README.md LICENSE "${STAGE_DIR}/"
+
+          # Generate .icns icon from PNG
+          ICONSET="/tmp/AppIcon.iconset"
+          mkdir -p "${ICONSET}"
+          for sz in 16 32 128 256 512; do
+            sips -z "${sz}" "${sz}" assets/images/icon.png --out "${ICONSET}/icon_${sz}x${sz}.png" >/dev/null || true
+            sz2=$((sz * 2))
+            sips -z "${sz2}" "${sz2}" assets/images/icon.png --out "${ICONSET}/icon_${sz}x${sz}@2x.png" >/dev/null || true
+          done
+          iconutil -c icns "${ICONSET}" -o "${APP_DIR}/Contents/Resources/AppIcon.icns" || true
+
+          cat > "${APP_DIR}/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key>
+            <string>Path Ball</string>
+            <key>CFBundleDisplayName</key>
+            <string>Path Ball</string>
+            <key>CFBundleIdentifier</key>
+            <string>org.usthb.pathball</string>
+            <key>CFBundleVersion</key>
+            <string>${VERSION}</string>
+            <key>CFBundleShortVersionString</key>
+            <string>${VERSION}</string>
+            <key>CFBundleExecutable</key>
+            <string>PathBall</string>
+            <key>CFBundleIconFile</key>
+            <string>AppIcon</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
+
+          # Bundle Homebrew SDL2 dylibs inside Contents/Frameworks so app is portable
+          dylibbundler -od -b \
+            -x "${APP_DIR}/Contents/MacOS/path-ball" \
+            -d "${APP_DIR}/Contents/Frameworks/" \
+            -p @executable_path/../Frameworks/
+
+          # Ad-hoc codesign (required on Apple Silicon)
+          codesign --force --deep --sign - "${APP_DIR}"
+
+          ditto -c -k --sequesterRsrc --keepParent "${STAGE_DIR}" "dist/${APP_NAME}-${TAG}-macos-arm64.zip"
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-arm64
+          path: dist/*.zip
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-linux, build-macos]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256 checksums
+        run: |
+          cd release-assets
+          ls -lh
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: |
+            release-assets/*.zip
+            release-assets/*.tar.gz
+            release-assets/SHA256SUMS.txt
+          body: |
+            ### Downloads
+            - **Windows (x64)**: `Path-Ball-${{ github.ref_name }}-windows-x64.zip` — extract and run `Path-Ball.exe`.
+            - **Linux (x64)**: `Path-Ball-${{ github.ref_name }}-linux-x64.tar.gz` — install SDL2 runtime libs (see `LINUX_DEPS.txt`), then run `./run.sh`.
+            - **macOS (arm64)**: `Path-Ball-${{ github.ref_name }}-macos-arm64.zip` — extract and open `Path Ball.app` (ad-hoc signed; right-click → Open if Gatekeeper warns).

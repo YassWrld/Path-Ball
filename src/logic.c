@@ -60,8 +60,8 @@ int setObstacles(int n, int matrix[MAX_N][MAX_N])
     while (k > 0)
     {
         // Generate random coordinates within the interior
-        int x = randomInt(0, n - 2);
-        int y = randomInt(0, n - 2);
+        int x = randomInt(1, n - 2);
+        int y = randomInt(1, n - 2);
 
         if (matrix[x][y] == 0)
         {
@@ -219,16 +219,22 @@ solution *setupMatrix(int n, int matrix[MAX_N][MAX_N])
 {
     initializeMatrix(n, matrix);
     int obs = setObstacles(n, matrix);
-    // int start = randomInt(11, 4 * (n - 2));
     const int start = 11;
+    const int maxStart = 10 + 4 * (n - 2);
     solution *s = solveMatrix(start, obs, n, matrix);
-    for (int i = start + 1; i <= 4 * (n - 2); i++)
+    for (int i = start + 1; i <= maxStart; i++)
     {
         solution *tmp = solveMatrix(i, obs, n, matrix);
         if (tmp->hit > s->hit)
         {
             freePath(s->path);
+            free(s);
             s = tmp;
+        }
+        else
+        {
+            freePath(tmp->path);
+            free(tmp);
         }
     }
     return s;
@@ -275,36 +281,49 @@ void sortTopPlayers(player arr[])
 
 void getTopPlayers(player players[])
 {
-    FILE *file = fopen(SCORES_FILE_PATH, "r");
     for (int i = 0; i < 5; i++)
     {
         players[i].score = 0;
+        players[i].date = (date_t){0, 0, 0};
         strcpy(players[i].name, "empty");
+    }
+
+    FILE *file = fopen(SCORES_FILE_PATH, "r");
+    if (file == NULL)
+    {
+        return;
     }
 
     player current;
     player last;
     last.score = 0;
-    last.date.day = 0;
-    last.date.month = 0;
-    last.date.year = 0;
+    last.date = (date_t){0, 0, 0};
     strcpy(last.name, "empty");
-    int c;
-    while (!(feof(file)))
-    {
-        fscanf(file, "%d,%d-%d-%d,%s", &current.score, &current.date.day, &current.date.month, &current.date.year, current.name);
 
-        bool duplicate = current.score == last.score && strcmp(current.name, last.name) == 0 && current.date.day == last.date.day && current.date.month == last.date.month && current.date.year == last.date.year;
+    char line[128];
+    while (fgets(line, sizeof(line), file) != NULL)
+    {
+        memset(&current, 0, sizeof(current));
+        if (sscanf(line, "%d,%d-%d-%d,%20[^\r\n]",
+                   &current.score,
+                   &current.date.day,
+                   &current.date.month,
+                   &current.date.year,
+                   current.name) != 5)
+        {
+            continue;
+        }
+
+        bool duplicate = current.score == last.score &&
+                         strcmp(current.name, last.name) == 0 &&
+                         current.date.day == last.date.day &&
+                         current.date.month == last.date.month &&
+                         current.date.year == last.date.year;
         if (current.score > players[4].score && !duplicate)
         {
             last = current;
             players[4] = current;
             sortTopPlayers(players);
-        }
-
-        while ((c = fgetc(file)) != '\n' && c != EOF)
-        {
-            // Do nothing, just advance the file position
         }
     }
 
@@ -372,6 +391,13 @@ void initGame(game *Game, bool machineMode, bool manualFill, bool playAgain)
     Game->helpers.selectedMachineStart = false;
     Game->helpers.skipPath = false;
 
+    if (Game->solution != NULL)
+    {
+        freePath(Game->solution->path);
+        free(Game->solution);
+        Game->solution = NULL;
+    }
+
     if (!Game->manualFill)
         Game->solution = setupMatrix(Game->level + 5, Game->matrix);
     else
@@ -432,7 +458,12 @@ void updateLevelAndScore(game *Game)
     Game->helpers.selectedMachineStart = false;
     Game->helpers.skipPath = false;
 
-    freePath(Game->solution->path);
+    if (Game->solution != NULL)
+    {
+        freePath(Game->solution->path);
+        free(Game->solution);
+        Game->solution = NULL;
+    }
     if (Game->level != 0 && Game->level != MAX_LEVEL)
     {
         if (!Game->manualFill)

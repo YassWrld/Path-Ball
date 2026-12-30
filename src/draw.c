@@ -1,4 +1,146 @@
 #include <draw.h>
+#include <stdint.h>
+
+#define MAX_FONT_CACHE 16
+#define MAX_IMAGE_CACHE 32
+#define MAX_TEXT_CACHE 64
+#define MAX_CACHED_TEXT_LEN 128
+
+typedef struct FontCacheEntry
+{
+    char path[128];
+    int size;
+    TTF_Font *font;
+} FontCacheEntry;
+
+typedef struct ImageCacheEntry
+{
+    char path[128];
+    SDL_Texture *texture;
+} ImageCacheEntry;
+
+typedef struct TextCacheEntry
+{
+    char fontPath[128];
+    char text[MAX_CACHED_TEXT_LEN];
+    int size;
+    SDL_Color color;
+    SDL_Texture *texture;
+    int w;
+    int h;
+} TextCacheEntry;
+
+static FontCacheEntry g_fontCache[MAX_FONT_CACHE];
+static int g_fontCacheCount = 0;
+
+static ImageCacheEntry g_imageCache[MAX_IMAGE_CACHE];
+static int g_imageCacheCount = 0;
+
+static TextCacheEntry g_textCache[MAX_TEXT_CACHE];
+static int g_textCacheNext = 0;
+
+static SDL_Texture *g_bgTexture = NULL;
+static bool g_bgCacheFailed = false;
+
+static TTF_Font *getCachedFont(const char *fontPath, int size)
+{
+    for (int i = 0; i < g_fontCacheCount; i++)
+    {
+        if (g_fontCache[i].size == size && strcmp(g_fontCache[i].path, fontPath) == 0)
+            return g_fontCache[i].font;
+    }
+
+    TTF_Font *font = TTF_OpenFont(fontPath, size);
+    if (!font)
+    {
+        printf("TTF_OpenFont Error: %s\n", TTF_GetError());
+        return NULL;
+    }
+
+    if (g_fontCacheCount < MAX_FONT_CACHE)
+    {
+        strncpy(g_fontCache[g_fontCacheCount].path, fontPath, sizeof(g_fontCache[0].path) - 1);
+        g_fontCache[g_fontCacheCount].path[sizeof(g_fontCache[0].path) - 1] = '\0';
+        g_fontCache[g_fontCacheCount].size = size;
+        g_fontCache[g_fontCacheCount].font = font;
+        g_fontCacheCount++;
+    }
+    return font;
+}
+
+static SDL_Texture *getCachedImage(SDL_Renderer *renderer, const char *path)
+{
+    for (int i = 0; i < g_imageCacheCount; i++)
+    {
+        if (strcmp(g_imageCache[i].path, path) == 0)
+            return g_imageCache[i].texture;
+    }
+
+    SDL_Surface *surface = IMG_Load(path);
+    if (!surface)
+    {
+        printf("IMG_Load Error: %s\n", IMG_GetError());
+        return NULL;
+    }
+
+    SDL_Texture *texture = SDL_CreateTextureFromSurface(renderer, surface);
+    SDL_FreeSurface(surface);
+    if (!texture)
+    {
+        printf("SDL_CreateTextureFromSurface Error: %s\n", SDL_GetError());
+        return NULL;
+    }
+
+    if (g_imageCacheCount < MAX_IMAGE_CACHE)
+    {
+        strncpy(g_imageCache[g_imageCacheCount].path, path, sizeof(g_imageCache[0].path) - 1);
+        g_imageCache[g_imageCacheCount].path[sizeof(g_imageCache[0].path) - 1] = '\0';
+        g_imageCache[g_imageCacheCount].texture = texture;
+        g_imageCacheCount++;
+    }
+    return texture;
+}
+
+void clearDrawCache(void)
+{
+    for (int i = 0; i < MAX_TEXT_CACHE; i++)
+    {
+        if (g_textCache[i].texture)
+        {
+            SDL_DestroyTexture(g_textCache[i].texture);
+            g_textCache[i].texture = NULL;
+        }
+        g_textCache[i].text[0] = '\0';
+    }
+    g_textCacheNext = 0;
+
+    for (int i = 0; i < g_imageCacheCount; i++)
+    {
+        if (g_imageCache[i].texture)
+        {
+            SDL_DestroyTexture(g_imageCache[i].texture);
+            g_imageCache[i].texture = NULL;
+        }
+    }
+    g_imageCacheCount = 0;
+
+    for (int i = 0; i < g_fontCacheCount; i++)
+    {
+        if (g_fontCache[i].font)
+        {
+            TTF_CloseFont(g_fontCache[i].font);
+            g_fontCache[i].font = NULL;
+        }
+    }
+    g_fontCacheCount = 0;
+
+    if (g_bgTexture)
+    {
+        SDL_DestroyTexture(g_bgTexture);
+        g_bgTexture = NULL;
+    }
+    g_bgCacheFailed = false;
+}
 
 void drawArrow(SDL_Renderer *renderer, int x, int y, int l, direction d)
 {
@@ -109,45 +251,121 @@ void drawFilledCircle(SDL_Renderer *renderer, int centerX, int centerY, int radi
 
 void drawImage(SDL_Renderer *renderer, char *path, int x, int y, int w, int h)
 {
-
-    SDL_Surface *surface = IMG_Load(path);
-    if (!surface)
-    {
-        printf("IMG_Load Error: %s\n", IMG_GetError());
+    if (!path || path[0] == '\0')
         return;
+
+    bool cached = false;
+    for (int i = 0; i < g_imageCacheCount; i++)
+    {
+        if (strcmp(g_imageCache[i].path, path) == 0)
+        {
+            cached = true;
+            break;
+        }
     }
 
-    SDL_Texture *texture = SDL_CreateTextureFromSurface(renderer, surface);
+    SDL_Texture *texture = getCachedImage(renderer, path);
+    if (!texture)
+        return;
+
     SDL_Rect rect = {x, y, w, h};
     SDL_RenderCopy(renderer, texture, NULL, &rect);
-    SDL_FreeSurface(surface);
-    SDL_DestroyTexture(texture);
+
+    if (!cached && g_imageCacheCount >= MAX_IMAGE_CACHE)
+    {
+        bool stored = false;
+        for (int i = 0; i < g_imageCacheCount; i++)
+        {
+            if (g_imageCache[i].texture == texture)
+            {
+                stored = true;
+                break;
+            }
+        }
+        if (!stored)
+            SDL_DestroyTexture(texture);
+    }
 }
 
 void writeText(SDL_Renderer *renderer, char *fontPath, char *text, int x, int y, int size, int r, int g, int b, int a)
 {
     if (!text || text[0] == '\0')
-    {
         return; // Don't render anything if the text is empty
-    }
 
-    TTF_Font *font = TTF_OpenFont(fontPath, size);
-    if (!font)
+    size_t textLen = strlen(text);
+    bool canCache = textLen < MAX_CACHED_TEXT_LEN && strlen(fontPath) < sizeof(g_textCache[0].fontPath);
+    if (canCache)
     {
-        printf("TTF_OpenFont Error: %s\n", TTF_GetError());
-        return;
+        for (int i = 0; i < MAX_TEXT_CACHE; i++)
+        {
+            TextCacheEntry *entry = &g_textCache[i];
+            if (entry->texture &&
+                entry->size == size &&
+                entry->color.r == r && entry->color.g == g &&
+                entry->color.b == b && entry->color.a == a &&
+                strcmp(entry->text, text) == 0 &&
+                strcmp(entry->fontPath, fontPath) == 0)
+            {
+                SDL_Rect rect = {x, y, entry->w, entry->h};
+                SDL_RenderCopy(renderer, entry->texture, NULL, &rect);
+                return;
+            }
+        }
     }
 
-    SDL_Color color = {r, g, b, a};
+    TTF_Font *font = getCachedFont(fontPath, size);
+    if (!font)
+        return;
 
+    SDL_Color color = {(Uint8)r, (Uint8)g, (Uint8)b, (Uint8)a};
     SDL_Surface *surface = TTF_RenderUTF8_Solid(font, text, color);
+    if (!surface)
+        return;
+
     SDL_Texture *texture = SDL_CreateTextureFromSurface(renderer, surface);
-    SDL_Rect rect = {x, y, surface->w, surface->h};
+    int w = surface->w;
+    int h = surface->h;
+    SDL_FreeSurface(surface);
+
+    if (!texture)
+        return;
+
+    SDL_Rect rect = {x, y, w, h};
     SDL_RenderCopy(renderer, texture, NULL, &rect);
 
-    TTF_CloseFont(font);
-    SDL_FreeSurface(surface);
-    SDL_DestroyTexture(texture);
+    if (canCache)
+    {
+        TextCacheEntry *slot = &g_textCache[g_textCacheNext];
+        if (slot->texture)
+            SDL_DestroyTexture(slot->texture);
+
+        strncpy(slot->fontPath, fontPath, sizeof(slot->fontPath) - 1);
+        slot->fontPath[sizeof(slot->fontPath) - 1] = '\0';
+        strncpy(slot->text, text, MAX_CACHED_TEXT_LEN - 1);
+        slot->text[MAX_CACHED_TEXT_LEN - 1] = '\0';
+        slot->size = size;
+        slot->color = color;
+        slot->texture = texture;
+        slot->w = w;
+        slot->h = h;
+        g_textCacheNext = (g_textCacheNext + 1) % MAX_TEXT_CACHE;
+    }
+    else
+    {
+        SDL_DestroyTexture(texture);
+    }
+
+    bool fontStored = false;
+    for (int i = 0; i < g_fontCacheCount; i++)
+    {
+        if (g_fontCache[i].font == font)
+        {
+            fontStored = true;
+            break;
+        }
+    }
+    if (!fontStored)
+        TTF_CloseFont(font);
 }
 
 void drawButton(SDL_Renderer *renderer, button *Button)
@@ -206,7 +424,7 @@ void drawButton(SDL_Renderer *renderer, button *Button)
     writeText(renderer, GAMEPAUSED_FONT, Button->label, fontStartX, y - fontSize / 2, fontSize, color.r, color.g, color.b, color.a);
 }
 
-void drawBlurredBackground(SDL_Renderer *renderer)
+static void drawBlurredBackgroundImmediate(SDL_Renderer *renderer)
 {
     SDL_SetRenderDrawColor(renderer, BLUR_BACKGROUND_COLOR);
 
@@ -232,6 +450,49 @@ void drawBlurredBackground(SDL_Renderer *renderer)
         x += radius;
         y = 0;
     }
+}
+
+void drawBlurredBackground(SDL_Renderer *renderer)
+{
+    if (!g_bgTexture && !g_bgCacheFailed)
+    {
+        SDL_Texture *tex = SDL_CreateTexture(
+            renderer,
+            SDL_PIXELFORMAT_RGBA8888,
+            SDL_TEXTUREACCESS_TARGET,
+            WINDOW_WIDTH,
+            WINDOW_HEIGHT);
+        if (tex)
+        {
+            SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+            SDL_Texture *prevTarget = SDL_GetRenderTarget(renderer);
+            if (SDL_SetRenderTarget(renderer, tex) == 0)
+            {
+                SDL_SetRenderDrawColor(renderer, 0, 0, 0, 0);
+                SDL_RenderClear(renderer);
+                drawBlurredBackgroundImmediate(renderer);
+                SDL_SetRenderTarget(renderer, prevTarget);
+                g_bgTexture = tex;
+            }
+            else
+            {
+                SDL_DestroyTexture(tex);
+                g_bgCacheFailed = true;
+            }
+        }
+        else
+        {
+            g_bgCacheFailed = true;
+        }
+    }
+
+    if (g_bgTexture)
+    {
+        SDL_RenderCopy(renderer, g_bgTexture, NULL, NULL);
+        return;
+    }
+
+    drawBlurredBackgroundImmediate(renderer);
 }
 void drawMainMenu(SDL_Renderer *renderer, game *Game)
 {
@@ -478,18 +739,22 @@ void drawTopPlayers(SDL_Renderer *renderer, game *Game)
 
         loaded = true;
         Game->helpers.updatedTopPlayers = false;
+        maxNameW = 0;
+        maxScoreW = 0;
+        maxTextW = 0;
         for (int i = 0; i < 5; i++)
         {
-            sprintf(text, "%s %d %d-%d-%d", players[i].name, players[i].score, players[i].date.day, players[i].date.month + 1, players[i].date.year);
+            if (players[i].score == 0)
+                continue;
             int nameW = mesureTextWidth(GAMEPAUSED_FONT, players[i].name, fontSize);
-            sprintf(text, "%d", players[i].score);
+            snprintf(text, sizeof(text), "%d", players[i].score);
             int scoreW = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
-            sprintf(text, "%d-%d-%d", players[i].date.day, players[i].date.month + 1, players[i].date.year);
+            snprintf(text, sizeof(text), "%d-%d-%d", players[i].date.day, players[i].date.month, players[i].date.year);
             int dateW = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
 
             int fullW = nameW + scoreW + dateW + 2 * gap + iconSize;
 
-            if (fullW > w)
+            if (fullW > maxTextW)
                 maxTextW = fullW;
             if (nameW > maxNameW)
                 maxNameW = nameW;
@@ -504,12 +769,12 @@ void drawTopPlayers(SDL_Renderer *renderer, game *Game)
         if (players[i].score == 0)
             break;
 
-        sprintf(text, players[i].name);
+        snprintf(text, sizeof(text), "%s", players[i].name);
         writeText(renderer, GAMEPAUSED_FONT, text, WINDOW_WIDTH / 2 - maxTextW / 2 + iconSize, WINDOW_HEIGHT / 5 + 100 * (i + 1), fontSize, FONT_COLOR);
-        sprintf(text, "%d", players[i].score);
+        snprintf(text, sizeof(text), "%d", players[i].score);
         writeText(renderer, GAMEPAUSED_FONT, text, WINDOW_WIDTH / 2 - maxTextW / 2 + iconSize + maxNameW + gap, WINDOW_HEIGHT / 5 + 100 * (i + 1), fontSize, FONT_COLOR);
 
-        sprintf(text, "%d-%d-%d", players[i].date.day, players[i].date.month + 1, players[i].date.year);
+        snprintf(text, sizeof(text), "%d-%d-%d", players[i].date.day, players[i].date.month, players[i].date.year);
         writeText(renderer, GAMEPAUSED_FONT, text, WINDOW_WIDTH / 2 - maxTextW / 2 + iconSize + maxNameW + maxScoreW + 2 * gap, WINDOW_HEIGHT / 5 + 100 * (i + 1), fontSize, FONT_COLOR);
 
         if (i < 3)
@@ -774,8 +1039,8 @@ void drawGrid(SDL_Renderer *renderer, game *Game)
                 }
                 else if (Game->helpers.selectedI == j && Game->helpers.selectedJ == i)
                 {
-                    Game->manualFill ? SDL_SetRenderDrawColor(renderer, START_CIRCLE_COLOR)
-                                     : SDL_SetRenderDrawColor(renderer, SELECTED_CIRCLE_COLOR);
+                    Game->manualFill && Game->state == Filling ? SDL_SetRenderDrawColor(renderer, START_CIRCLE_COLOR)
+                                                               : SDL_SetRenderDrawColor(renderer, SELECTED_CIRCLE_COLOR);
                 }
                 else
                 {
@@ -1035,8 +1300,8 @@ void drawSideBar(SDL_Renderer *renderer, game *Game)
 
     SDL_Rect timeDisplay = {timeRect.x + timeRect.w / 2 - displayBoxWidth / 2, timeRect.y + 2 * fontSize, displayBoxWidth, fontSize};
     char *timeStr = formatTime(SDL_GetTicks() - Game->helpers.gameStartTime);
-    sprintf(text, "%s", timeStr);
-    free(timeStr); 
+    snprintf(text, sizeof(text), "%s", timeStr ? timeStr : "00s");
+    free(timeStr);
 
     w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
     SDL_SetRenderDrawColor(renderer, DISPLAY_BOX_COLOR);
@@ -1215,51 +1480,46 @@ void drawGameOver(SDL_Renderer *renderer, game *Game)
 
 int mesureTextWidth(char *fontPath, char *text, int size)
 {
-    TTF_Font *font = TTF_OpenFont(fontPath, size);
-    if (!font)
-    {
-        printf("TTF_OpenFont Error: %s\n", TTF_GetError());
+    if (!text || text[0] == '\0')
         return 0;
-    }
 
-    int w, h;
+    TTF_Font *font = getCachedFont(fontPath, size);
+    if (!font)
+        return 0;
+
+    int w = 0, h = 0;
     TTF_SizeText(font, text, &w, &h);
 
-    TTF_CloseFont(font);
+    bool fontStored = false;
+    for (int i = 0; i < g_fontCacheCount; i++)
+    {
+        if (g_fontCache[i].font == font)
+        {
+            fontStored = true;
+            break;
+        }
+    }
+    if (!fontStored)
+        TTF_CloseFont(font);
     return w;
 }
 
 SDL_Color getPixelColor(SDL_Renderer *renderer, int pixel_X, int pixel_Y)
 {
-    SDL_Surface *getPixel_Surface = SDL_CreateRGBSurface(0, WINDOW_WIDTH, WINDOW_HEIGHT, 32, 0x00ff0000, 0x0000ff00, 0x000000ff, 0xff000000);
-    SDL_RenderReadPixels(renderer, NULL, SDL_PIXELFORMAT_ARGB8888, getPixel_Surface->pixels, getPixel_Surface->pitch);
-    const Uint8 getPixel_bpp = getPixel_Surface->format->BytesPerPixel;
+    SDL_Color pixelColor = {0, 0, 0, 0};
+    if (pixel_X < 0 || pixel_X >= WINDOW_WIDTH || pixel_Y < 0 || pixel_Y >= WINDOW_HEIGHT)
+        return pixelColor;
 
-    SDL_Color pixelColor;
-    Uint8 *pPixel = (Uint8 *)getPixel_Surface->pixels + pixel_Y * getPixel_Surface->pitch + pixel_X * getPixel_bpp;
+    SDL_Surface *getPixel_Surface = SDL_CreateRGBSurfaceWithFormat(0, 1, 1, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (!getPixel_Surface)
+        return pixelColor;
 
-    Uint32 pixelData;
-
-    switch (getPixel_bpp)
+    SDL_Rect rect = {pixel_X, pixel_Y, 1, 1};
+    if (SDL_RenderReadPixels(renderer, &rect, SDL_PIXELFORMAT_ARGB8888, getPixel_Surface->pixels, getPixel_Surface->pitch) == 0)
     {
-    case 1:
-        pixelData = *pPixel;
-        break;
-    case 2:
-        pixelData = *(Uint16 *)pPixel;
-        break;
-    case 3:
-        if (SDL_BYTEORDER == SDL_BIG_ENDIAN)
-            pixelData = pPixel[0] << 16 | pPixel[1] << 8 | pPixel[2];
-        else
-            pixelData = pPixel[0] | pPixel[1] << 8 | pPixel[2] << 16;
-        break;
-    case 4:
-        pixelData = *(Uint32 *)pPixel;
-        break;
+        Uint32 pixelData = *(Uint32 *)getPixel_Surface->pixels;
+        SDL_GetRGBA(pixelData, getPixel_Surface->format, &pixelColor.r, &pixelColor.g, &pixelColor.b, &pixelColor.a);
     }
-
-    SDL_GetRGBA(pixelData, getPixel_Surface->format, &pixelColor.r, &pixelColor.g, &pixelColor.b, &pixelColor.a);
 
     SDL_FreeSurface(getPixel_Surface);
 
@@ -1361,10 +1621,8 @@ void machineModeChoosing(SDL_Renderer *renderer, game *Game)
     int endX = Game->helpers.selectedJ * cellSize + OFFSET + cellSize / 2 + THICKNESS / 2;
     int endY = Game->helpers.selectedI * cellSize + OFFSET + cellSize / 2 + THICKNESS / 2;
     // set x and y coordinates
-    e.user.data1 = NULL;
-    e.user.data2 = NULL;
-    e.button.x = endX;
-    e.button.y = endY;
+    e.user.data1 = (void *)(intptr_t)endX;
+    e.user.data2 = (void *)(intptr_t)endY;
     SDL_PushEvent(&e);
 }
 
@@ -1409,7 +1667,7 @@ void getMatrixClick(SDL_Renderer *renderer, int clickX, int clickY, int n, int *
 
 bool compareColor(SDL_Color color, int r, int g, int b, int a)
 {
-    return (r == color.r) && (g == color.g) && (b == color.b) && (a = color.a);
+    return (r == color.r) && (g == color.g) && (b == color.b) && (a == color.a);
 }
 
 bool isClickInButton(SDL_Event event, game *Game, button Button)

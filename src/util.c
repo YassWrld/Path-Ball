@@ -1,6 +1,8 @@
 #include "util.h"
 #include <logic.h>
 
+extern void clearDrawCache(void);
+
 extern game Game;
 
 int randomInt(int min, int max)
@@ -57,19 +59,26 @@ date_t getCurrentDate()
 
 char *formatTime(int ms)
 {
+    if (ms < 0)
+        ms = 0;
+
     int seconds = ms / 1000;
     int minutes = seconds / 60;
     seconds %= 60;
     int hours = minutes / 60;
     minutes %= 60;
 
-    char *time = malloc(9 * sizeof(char));
+    size_t bufSize = 32;
+    char *time = malloc(bufSize);
+    if (!time)
+        return NULL;
+
     if (hours > 0)
-        sprintf(time, "%02dh:%02dm:%02ds", hours, minutes, seconds);
+        snprintf(time, bufSize, "%02dh:%02dm:%02ds", hours, minutes, seconds);
     else if (minutes > 0)
-        sprintf(time, "%02dm:%02ds", minutes, seconds);
+        snprintf(time, bufSize, "%02dm:%02ds", minutes, seconds);
     else
-        sprintf(time, "%02ds", seconds);
+        snprintf(time, bufSize, "%02ds", seconds);
     return time;
 }
 
@@ -144,20 +153,31 @@ void playMusic(Mix_Music *music)
 
 int QuitSDL(SDL_Window **window, SDL_Renderer **renderer)
 {
+    clearDrawCache();
 
-    Mix_FreeMusic(Game.sounds.music); // Free the music
-    Mix_FreeChunk(Game.sounds.click); // Free the click sound effect
-    Mix_FreeChunk(Game.sounds.win);   // Free the win sound effect
-    Mix_FreeChunk(Game.sounds.lose);  // Free the lose sound effect
-    Mix_FreeChunk(Game.sounds.step);  // Free the step sound effect
-    Mix_CloseAudio();                 // Close the audio subsystem
+    if (Game.sounds.music)
+        Mix_FreeMusic(Game.sounds.music); // Free the music
+    if (Game.sounds.click)
+        Mix_FreeChunk(Game.sounds.click); // Free the click sound effect
+    if (Game.sounds.win)
+        Mix_FreeChunk(Game.sounds.win);   // Free the win sound effect
+    if (Game.sounds.lose)
+        Mix_FreeChunk(Game.sounds.lose);  // Free the lose sound effect
+    if (Game.sounds.step)
+        Mix_FreeChunk(Game.sounds.step);  // Free the step sound effect
+    Mix_CloseAudio();                     // Close the audio subsystem
 
-    SDL_DestroyRenderer(*renderer); // Destroy the renderer
-    SDL_DestroyWindow(*window);     // Destroy the window
-    TTF_Quit();                     // Quit SDL_ttf
-    IMG_Quit();                     // Quit SDL_image
-    Mix_Quit();                     // Quit SDL_mixer
-    SDL_Quit();                     // Quit SDL
+    if (*renderer)
+        SDL_DestroyRenderer(*renderer); // Destroy the renderer
+    if (*window)
+        SDL_DestroyWindow(*window);     // Destroy the window
+    *renderer = NULL;
+    *window = NULL;
+
+    TTF_Quit(); // Quit SDL_ttf
+    IMG_Quit(); // Quit SDL_image
+    Mix_Quit(); // Quit SDL_mixer
+    SDL_Quit(); // Quit SDL
 
     // Return 0 on success, -1 on failure
     return 0;
@@ -180,9 +200,12 @@ void InitializeSDL(SDL_Window **window, SDL_Renderer **renderer, char *TITLE, in
 
     if (Mix_OpenAudio(44100, MIX_DEFAULT_FORMAT, 2, 2048) < 0)
     {
-        Mix_AllocateChannels(16);
         fprintf(stderr, "SDL_mixer could not be initialized! SDL_mixer Error: %s\n", Mix_GetError());
         // Handle the SDL_mixer error and exit or return an error code.
+    }
+    else
+    {
+        Mix_AllocateChannels(16);
     }
 
     if (IMG_Init(IMG_INIT_PNG) < 0)
@@ -192,12 +215,22 @@ void InitializeSDL(SDL_Window **window, SDL_Renderer **renderer, char *TITLE, in
     }
     *window = SDL_CreateWindow(TITLE, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, WIDTH, HEIGHT, 0); // Create a window
     *renderer = SDL_CreateRenderer(*window, -1, SDL_RENDERER_ACCELERATED);                               // Create a renderer
+    if (!*renderer)
+    {
+        *renderer = SDL_CreateRenderer(*window, -1, SDL_RENDERER_SOFTWARE);
+    }
 
-    SDL_Surface *icon = IMG_Load(ICON_PATH); // Load the icon
-
-    icon = SDL_ConvertSurfaceFormat(icon, SDL_PIXELFORMAT_RGBA8888, 0); // Convert the icon to the right format
-    SDL_SetWindowIcon(*window, icon);                                   // Set the icon
-    SDL_FreeSurface(icon);                                              // Free the icon surface
+    SDL_Surface *rawIcon = IMG_Load(ICON_PATH); // Load the icon
+    if (rawIcon)
+    {
+        SDL_Surface *icon = SDL_ConvertSurfaceFormat(rawIcon, SDL_PIXELFORMAT_RGBA8888, 0); // Convert the icon to the right format
+        SDL_FreeSurface(rawIcon);
+        if (icon)
+        {
+            SDL_SetWindowIcon(*window, icon); // Set the icon
+            SDL_FreeSurface(icon);            // Free the icon surface
+        }
+    }
 
     SDL_SetRenderDrawBlendMode(*renderer, SDL_BLENDMODE_BLEND);
     SDL_RegisterEvents(1);               // Register a user event (for machine mode virtual clicks)

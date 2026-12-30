@@ -1,0 +1,13 @@
+.git
+.gitignore
+.github
+.vscode
+archive
+bin
+assets/github
+assets/windows
+*.md
+LICENSE
+Dockerfile
+docker-compose.yml
+.dockerignore

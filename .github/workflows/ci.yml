@@ -1,0 +1,131 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-linux:
+    name: Build & Check (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install SDL2 dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            libsdl2-dev \
+            libsdl2-image-dev \
+            libsdl2-ttf-dev \
+            libsdl2-mixer-dev \
+            xvfb
+
+      - name: Build
+        run: make build
+
+      - name: Inspect binary dependencies
+        run: |
+          test -x bin/game
+          ldd bin/game
+          ! ldd bin/game | grep -q "not found"
+
+      - name: Headless smoke test
+        run: |
+          set +e
+          timeout 3s xvfb-run -a env SDL_AUDIODRIVER=dummy ./bin/game
+          rc=$?
+          set -e
+          echo "Smoke test exit code: $rc"
+          test "$rc" -eq 124 || test "$rc" -eq 0
+
+  build-windows:
+    name: Build & Check (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-make
+            mingw-w64-x86_64-SDL2
+            mingw-w64-x86_64-SDL2_image
+            mingw-w64-x86_64-SDL2_ttf
+            mingw-w64-x86_64-SDL2_mixer
+
+      - name: Build
+        run: make build
+
+      - name: Inspect binary dependencies
+        run: |
+          test -f bin/game.exe
+          ldd bin/game.exe
+          ! ldd bin/game.exe | grep -q "not found"
+
+  build-macos:
+    name: Build & Check (macOS)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install SDL2 dependencies
+        run: brew install sdl2 sdl2_image sdl2_ttf sdl2_mixer
+
+      - name: Build
+        run: make build
+
+      - name: Inspect binary dependencies
+        run: |
+          test -x bin/game
+          otool -L bin/game
+
+  docker-check:
+    name: Docker Build & Smoke Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: path-ball:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Headless smoke test in container
+        run: |
+          set +e
+          timeout 3s docker run --rm \
+            -e SDL_VIDEODRIVER=dummy \
+            -e SDL_AUDIODRIVER=dummy \
+            path-ball:ci
+          rc=$?
+          set -e
+          echo "Container smoke test exit code: $rc"
+          test "$rc" -eq 124 || test "$rc" -eq 0
