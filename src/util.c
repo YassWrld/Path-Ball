@@ -9,9 +9,12 @@ int randomInt(int min, int max)
 {
     static bool first = true;
 
+    if (min > max)
+        return min;
+
     if (first)
     {
-        srand(time(NULL));
+        srand((unsigned int)time(NULL));
         first = false;
     }
     return rand() % (max - min + 1) + min;
@@ -19,10 +22,12 @@ int randomInt(int min, int max)
 
 bool checkAllowedString(char *str)
 {
+    if (!str || str[0] == '\0')
+        return false;
 
-    int len = strlen(str);
+    size_t len = strlen(str);
     bool isAllowed = false;
-    for (int i = 0; i < len; i++)
+    for (size_t i = 0; i < len; i++)
     {
         if (str[i] >= 'a' && str[i] <= 'z')
             isAllowed = true;
@@ -43,12 +48,14 @@ bool checkAllowedString(char *str)
 
 date_t getCurrentDate()
 {
-    date_t currentDate;
+    date_t currentDate = {1, 1, 1970};
     time_t t;
     struct tm *tm_info;
 
     time(&t);
     tm_info = localtime(&t);
+    if (!tm_info)
+        return currentDate;
 
     currentDate.day = tm_info->tm_mday;
     currentDate.month = tm_info->tm_mon + 1;    // Month is 0-based, so we add 1
@@ -57,8 +64,11 @@ date_t getCurrentDate()
     return currentDate;
 }
 
-char *formatTime(int ms)
+void formatTimeInto(int ms, char *buf, size_t bufSize)
 {
+    if (!buf || bufSize == 0)
+        return;
+
     if (ms < 0)
         ms = 0;
 
@@ -68,17 +78,22 @@ char *formatTime(int ms)
     int hours = minutes / 60;
     minutes %= 60;
 
+    if (hours > 0)
+        snprintf(buf, bufSize, "%02dh:%02dm:%02ds", hours, minutes, seconds);
+    else if (minutes > 0)
+        snprintf(buf, bufSize, "%02dm:%02ds", minutes, seconds);
+    else
+        snprintf(buf, bufSize, "%02ds", seconds);
+}
+
+char *formatTime(int ms)
+{
     size_t bufSize = 32;
     char *time = malloc(bufSize);
     if (!time)
         return NULL;
 
-    if (hours > 0)
-        snprintf(time, bufSize, "%02dh:%02dm:%02ds", hours, minutes, seconds);
-    else if (minutes > 0)
-        snprintf(time, bufSize, "%02dm:%02ds", minutes, seconds);
-    else
-        snprintf(time, bufSize, "%02ds", seconds);
+    formatTimeInto(ms, time, bufSize);
     return time;
 }
 
@@ -135,6 +150,8 @@ Mix_Chunk *loadSoundEffect(char *path)
 
 void playSoundEffect(Mix_Chunk *soundEffect)
 {
+    if (!soundEffect)
+        return;
     int status = Mix_PlayChannel(-1, soundEffect, 0); // Play the sound effect
     if (status == -1)
     {
@@ -144,6 +161,8 @@ void playSoundEffect(Mix_Chunk *soundEffect)
 
 void playMusic(Mix_Music *music)
 {
+    if (!music)
+        return;
     int status = Mix_PlayMusic(music, -1); // Play the music
     if (status == -1)
     {
@@ -214,10 +233,21 @@ void InitializeSDL(SDL_Window **window, SDL_Renderer **renderer, char *TITLE, in
         // Handle the SDL_image error and exit or return an error code.
     }
     *window = SDL_CreateWindow(TITLE, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, WIDTH, HEIGHT, 0); // Create a window
-    *renderer = SDL_CreateRenderer(*window, -1, SDL_RENDERER_ACCELERATED);                               // Create a renderer
+    if (!*window)
+    {
+        fprintf(stderr, "SDL_CreateWindow Error: %s\n", SDL_GetError());
+        return;
+    }
+
+    *renderer = SDL_CreateRenderer(*window, -1, SDL_RENDERER_ACCELERATED); // Create a renderer
     if (!*renderer)
     {
         *renderer = SDL_CreateRenderer(*window, -1, SDL_RENDERER_SOFTWARE);
+    }
+    if (!*renderer)
+    {
+        fprintf(stderr, "SDL_CreateRenderer Error: %s\n", SDL_GetError());
+        return;
     }
 
     SDL_Surface *rawIcon = IMG_Load(ICON_PATH); // Load the icon

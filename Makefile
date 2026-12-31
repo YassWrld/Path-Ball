@@ -17,7 +17,7 @@ build:
 	gcc $(src) $(resources) $(includes) $(libs) $(linkers) $(flags) -o "bin/game.exe"
 
 test-unit:
-	gcc tests/test_logic.c src/logic.c src/util.c src/draw.c $(includes) $(libs) $(linkers) -Wall -std=c17 -Werror -pedantic -o "bin/test_logic.exe"
+	gcc tests/test_logic.c $(filter-out src/main.c, $(wildcard src/*.c)) $(includes) $(libs) $(linkers) -Wall -std=c17 -Werror -pedantic -o "bin/test_logic.exe"
 	@set PATH=bin;%PATH% && .\bin\test_logic.exe
 
 run:
@@ -74,7 +74,7 @@ $(TARGET): $(SRC_FILES) $(RESOURCES)
 
 test-unit:
 	@mkdir -p bin
-	$(CC) tests/test_logic.c src/logic.c src/util.c src/draw.c -o bin/test_logic.exe $(filter-out -mwindows,$(CFLAGS)) $(LDFLAGS)
+	$(CC) tests/test_logic.c $(filter-out src/main.c, $(wildcard src/*.c)) -o bin/test_logic.exe $(filter-out -mwindows,$(CFLAGS)) $(LDFLAGS)
 	./bin/test_logic.exe
 
 run: $(TARGET)
@@ -123,7 +123,7 @@ $(TARGET): $(OBJ_FILES)
 
 test-unit:
 	@mkdir -p $(BIN_DIR)
-	$(CC) tests/test_logic.c src/logic.c src/util.c src/draw.c -o $(BIN_DIR)/test_logic $(CFLAGS) $(LDFLAGS)
+	$(CC) tests/test_logic.c $(filter-out src/main.c, $(wildcard src/*.c)) -o $(BIN_DIR)/test_logic $(CFLAGS) $(LDFLAGS)
 	./$(BIN_DIR)/test_logic
 
 $(BIN_DIR)/%.o: $(SRC_DIR)/%.c

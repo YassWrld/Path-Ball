@@ -15,9 +15,11 @@
 
 #include "util.h"
 #include "logic.h"
+#include "cache.h"
+#include "vision.h"
 
 #define GAME_TITLE "Path Ball"
-#define GAME_VERSION "Version 1.1.1"
+#define GAME_VERSION "Version 1.2.0"
 
 #define DEV_1_NAME "Yahiaoui Abderrahmane"
 #define DEV_2_NAME "Oubyi Mohamed Yacine"

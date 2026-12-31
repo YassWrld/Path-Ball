@@ -75,13 +75,15 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
 
         if (event.type == SDL_TEXTINPUT)
         {
-            // check if the name is too long
+            // check if the name contains allowed characters and fits safely
             if (!checkAllowedString(event.text.text))
                 return;
-            if (strlen(Game->player.name) >= MAX_NAME_LENGTH - 1)
+            size_t curLen = strlen(Game->player.name);
+            size_t addLen = strlen(event.text.text);
+            if (curLen + addLen >= MAX_NAME_LENGTH)
                 return;
 
-            strcat(Game->player.name, event.text.text); // add the character to the name
+            memcpy(Game->player.name + curLen, event.text.text, addLen + 1);
             return;
         }
     }
@@ -101,19 +103,20 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
         }
         else
         {
-            int addTime = SDL_GetTicks() - Game->helpers.pauseTime;
+            Uint32 addTime = SDL_GetTicks() - (Uint32)Game->helpers.pauseTime;
 
             if (Game->helpers.memorizingStartTime != 0)
-                Game->helpers.memorizingStartTime += addTime;
-            Game->helpers.gameStartTime += addTime;
+                Game->helpers.memorizingStartTime += (int)addTime;
+            if (Game->helpers.gameStartTime != 0)
+                Game->helpers.gameStartTime += (int)addTime;
             if (Game->helpers.pathDrawStartTime != 0)
-                Game->helpers.pathDrawStartTime += addTime;
+                Game->helpers.pathDrawStartTime += (int)addTime;
 
             if (Game->helpers.pathEndCircleTime != 0)
-                Game->helpers.pathEndCircleTime += addTime;
+                Game->helpers.pathEndCircleTime += (int)addTime;
 
             if (Game->helpers.machineModeSelectingTime != 0)
-                Game->helpers.machineModeSelectingTime += addTime;
+                Game->helpers.machineModeSelectingTime += (int)addTime;
 
             Game->helpers.pauseTime = 0;
         }
@@ -256,7 +259,7 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
 
         if (event.type == SDL_KEYDOWN)
         {
-            if (Game->machineMode) // if machine mode is on, return (no user input)
+            if (Game->machineMode || !Game->solution) // if machine mode is on or no solution, return
                 return;
             int key = event.key.keysym.sym;
             if (key != SDLK_RIGHT && key != SDLK_LEFT && key != SDLK_UP && key != SDLK_DOWN && key != SDLK_RETURN)
@@ -315,7 +318,7 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
 
         if (event.type == SDL_MOUSEBUTTONUP)
         {
-            if (Game->machineMode) // if machine mode is on, return (no user input)
+            if (Game->machineMode || !Game->solution) // if machine mode is on or no solution, return
                 return;
             if (event.button.button != SDL_BUTTON_LEFT)
                 return; // only left click

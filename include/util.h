@@ -35,6 +35,16 @@ int randomInt(int min, int max);
 date_t getCurrentDate();
 
 /**
+ * @brief Formats milliseconds into buf without heap allocation.
+ *
+ * @param ms: time in milliseconds
+ * @param buf: destination buffer
+ * @param bufSize: size of destination buffer
+ * @return void
+ */
+void formatTimeInto(int ms, char *buf, size_t bufSize);
+
+/**
  * @brief Returns a string with the time in the format HH:MM:SS
  *
  * @param ms: time in milliseconds

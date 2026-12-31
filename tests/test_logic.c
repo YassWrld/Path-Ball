@@ -103,9 +103,31 @@ int main(int argc, char *argv[])
     for (int i = 0; i < 4; i++)
         assert(top[i].score >= top[i + 1].score);
 
-    /* 6. checkAllowedString */
+    /* 6. checkAllowedString & randomInt edge cases */
     assert(checkAllowedString("Player_1-a.b@c") == true);
     assert(checkAllowedString("bad!name") == false);
+    assert(checkAllowedString("") == false);
+    assert(checkAllowedString(NULL) == false);
+    assert(randomInt(5, 5) == 5);
+    assert(randomInt(10, 5) == 10);
+
+    /* 7. formatTimeInto zero-allocation buffer helper */
+    char timeBuf[32];
+    formatTimeInto(0, timeBuf, sizeof(timeBuf));
+    assert(strcmp(timeBuf, "00s") == 0);
+    formatTimeInto(3661000, timeBuf, sizeof(timeBuf));
+    assert(strcmp(timeBuf, "01h:01m:01s") == 0);
+
+    /* 8. Font & width cache lifecycle (zero crash / leak on clearDrawCache) */
+    if (TTF_Init() == 0)
+    {
+        int w1 = cacheMeasureTextWidth(GAMEPAUSED_FONT, "Path Ball", 40);
+        int w2 = cacheMeasureTextWidth(GAMEPAUSED_FONT, "Path Ball", 40);
+        assert(w1 > 0 && w1 == w2);
+        assert(cacheMeasureTextWidth(GAMEPAUSED_FONT, "", 40) == 0);
+        clearDrawCache();
+        TTF_Quit();
+    }
 
     printf("ALL REGRESSION TESTS PASSED!\n");
     return 0;

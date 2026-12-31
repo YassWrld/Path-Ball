@@ -40,7 +40,8 @@ int main(int argc, char *argv[])
         {
             handleEvents(e, renderer, &Screen, &Game, &quit); // Handle all events
         }
-        renderScreens(renderer, Screen, &Game); // Render all screens
+        updateGameState(renderer, Screen, &Game); // Advance timers and state transitions
+        renderScreens(renderer, Screen, &Game);   // Render all screens
 
         Uint32 frameTime = SDL_GetTicks() - frameStart;
         if (frameTime < frameDelay)

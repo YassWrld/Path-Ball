@@ -354,11 +354,6 @@ void getTopPlayers(player players[])
     }
 
     player current;
-    player last;
-    last.score = 0;
-    last.date = (date_t){0, 0, 0};
-    strcpy(last.name, "empty");
-
     char line[128];
     while (fgets(line, sizeof(line), file) != NULL)
     {
@@ -373,14 +368,24 @@ void getTopPlayers(player players[])
             continue;
         }
 
-        bool duplicate = current.score == last.score &&
-                         strcmp(current.name, last.name) == 0 &&
-                         current.date.day == last.date.day &&
-                         current.date.month == last.date.month &&
-                         current.date.year == last.date.year;
-        if (current.score > players[4].score && !duplicate)
+        if (current.score <= players[4].score)
+            continue;
+
+        bool duplicate = false;
+        for (int i = 0; i < 5; i++)
         {
-            last = current;
+            if (current.score == players[i].score &&
+                strcmp(current.name, players[i].name) == 0 &&
+                current.date.day == players[i].date.day &&
+                current.date.month == players[i].date.month &&
+                current.date.year == players[i].date.year)
+            {
+                duplicate = true;
+                break;
+            }
+        }
+        if (!duplicate)
+        {
             players[4] = current;
             sortTopPlayers(players);
         }
@@ -417,11 +422,11 @@ void initGame(game *Game, bool machineMode, bool manualFill, bool playAgain)
     // random name
     if (!machineMode && !playAgain)
     {
-        sprintf(Game->player.name, "Player%d", randomInt(1, 1000));
+        snprintf(Game->player.name, sizeof(Game->player.name), "Player%d", randomInt(1, 1000));
         SDL_StartTextInput();
     }
     else if (machineMode)
-        sprintf(Game->player.name, "Machine");
+        snprintf(Game->player.name, sizeof(Game->player.name), "Machine");
 
     Game->player.date = getCurrentDate();
 

@@ -100,11 +100,9 @@ typedef struct helpers // control variables
     int selectedJ;                 // selected j
     int memorizingStartTime;       // time when the memorizing state started
     int creditsAnimationStartTime; // time when the credits animation started
-    int creditsAnimationIndex;     // index of the credits animation
     int gameStartTime;             // time when the game started
     int pathDrawStartTime;         // time when the path started to be drawn
     int pathEndCircleTime;         // time when the path ended to be drawn
-    int resultTime;                // time when the result state started
     int pauseTime;                 // time when the pause state started
     int machineModeSelectingTime;  // time when the machine mode selecting state started
     int filledObstacles;           // number of filled obstacles

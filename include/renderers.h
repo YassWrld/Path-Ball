@@ -4,6 +4,16 @@
 #include "logic.h"
 
 /**
+ * @brief Advances non-vision game timers and state transitions for the current frame.
+ *
+ * @param renderer: SDL_Renderer pointer
+ * @param Screen: current screen state
+ * @param Game: pointer to the game structure
+ * @return void
+ */
+void updateGameState(SDL_Renderer *renderer, screen Screen, game *Game);
+
+/**
  * @brief Renders all screens
  *
  * (Renders all screens according to the current state of the game)
