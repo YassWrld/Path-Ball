@@ -17,7 +17,7 @@
 #include "logic.h"
 
 #define GAME_TITLE "Path Ball"
-#define GAME_VERSION "Version 1.1.0"
+#define GAME_VERSION "Version 1.1.1"
 
 #define DEV_1_NAME "Yahiaoui Abderrahmane"
 #define DEV_2_NAME "Oubyi Mohamed Yacine"
@@ -346,7 +346,7 @@ void machineModeMemorize(SDL_Renderer *renderer, int n, int matrix[MAX_N][MAX_N]
  * @param selectJ: pointer to store the selected column
  * @return void
  */
-void machineModeSelecting(SDL_Renderer *renderer, int n, int matrix[MAX_N][MAX_N], int *selectI, int *selectJ);
+bool machineModeSelecting(SDL_Renderer *renderer, int n, int matrix[MAX_N][MAX_N], int *selectI, int *selectJ);
 
 /**
  * @brief Machine Send the virtual click
@@ -400,6 +400,18 @@ SDL_Color getPixelColor(SDL_Renderer *renderer, int pixel_X, int pixel_Y);
  * @return bool: true if colors are equal, false otherwise
  */
 bool compareColor(SDL_Color color, int r, int g, int b, int a);
+
+/**
+ * @brief Compare color struct with approximate RGB tolerance (ignores slight rounding)
+ *
+ * @param color: SDL_Color struct representing the sampled pixel
+ * @param r: target red component
+ * @param g: target green component
+ * @param b: target blue component
+ * @param tolerance: maximum allowed per-channel absolute difference
+ * @return bool: true if within tolerance, false otherwise
+ */
+bool matchColorApprox(SDL_Color color, int r, int g, int b, int tolerance);
 
 /**
  * @brief Measure text width (for centering)

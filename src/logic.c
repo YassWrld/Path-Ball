@@ -139,34 +139,39 @@ direction getNextDirection(direction d, int current)
 
 solution *solveMatrix(int start, int obs, int n, int matrix[MAX_N][MAX_N])
 {
-    solution *s = malloc(sizeof(solution));
-    s->start = start;
-
-    direction d;
     int i = 0, j = 0;
     findStart(n, matrix, start, &i, &j);
+    if (i < 0 || j < 0 || i >= n || j >= n)
+        return NULL;
+
+    int offsetStart = start - 10;
+    int m = n - 2;
+    direction d;
+
+    if (0 < offsetStart && offsetStart <= m)
+        d = Down;
+    else if (m < offsetStart && offsetStart <= 2 * m)
+        d = Left;
+    else if (2 * m < offsetStart && offsetStart <= 3 * m)
+        d = Up;
+    else if (3 * m < offsetStart && offsetStart <= 4 * m)
+        d = Right;
+    else
+        return NULL;
+
+    solution *s = malloc(sizeof(solution));
+    if (!s)
+        return NULL;
+    s->start = start;
     s->startI = i;
     s->startJ = j;
-    start = start - 10;
-    int m = n - 2;
 
-    if (0 < start && start <= m)
-    {
-        d = Down;
-    }
-    if (m < start && start <= 2 * m)
-    {
-        d = Left;
-    }
-    if (2 * m < start && start <= 3 * m)
-    {
-        d = Up;
-    }
-    if (3 * m < start && start <= 4 * m)
-    {
-        d = Right;
-    }
     path *T = (path *)malloc(sizeof(path));
+    if (!T)
+    {
+        free(s);
+        return NULL;
+    }
     T->x = i;
     T->y = j;
     T->dir = d;
@@ -177,7 +182,9 @@ solution *solveMatrix(int start, int obs, int n, int matrix[MAX_N][MAX_N])
     path *temp = T;
 
     ball b = {d, i, j};
-    while (matrix[b.x][b.y] < 2 || matrix[b.x][b.y] == start + 10)
+    int maxSteps = n * n * 4 + 4;
+    int steps = 0;
+    while ((matrix[b.x][b.y] < 2 || matrix[b.x][b.y] == start) && steps < maxSteps)
     {
         b.dir = getNextDirection(b.dir, matrix[b.x][b.y]);
         if (matrix[b.x][b.y] == 1 || matrix[b.x][b.y] == -1)
@@ -198,13 +205,35 @@ solution *solveMatrix(int start, int obs, int n, int matrix[MAX_N][MAX_N])
             b.y--;
             break;
         }
-        path *new = (path *)malloc(sizeof(path));
-        new->x = b.x;
-        new->y = b.y;
-        new->dir = b.dir;
-        new->next = NULL;
-        temp->next = new;
-        temp = new;
+
+        if (b.x < 0 || b.y < 0 || b.x >= n || b.y >= n)
+        {
+            freePath(s->path);
+            free(s);
+            return NULL;
+        }
+
+        path *newNode = (path *)malloc(sizeof(path));
+        if (!newNode)
+        {
+            freePath(s->path);
+            free(s);
+            return NULL;
+        }
+        newNode->x = b.x;
+        newNode->y = b.y;
+        newNode->dir = b.dir;
+        newNode->next = NULL;
+        temp->next = newNode;
+        temp = newNode;
+        steps++;
+    }
+
+    if (steps >= maxSteps)
+    {
+        freePath(s->path);
+        free(s);
+        return NULL;
     }
 
     s->end = matrix[b.x][b.y];
@@ -225,10 +254,15 @@ solution *setupMatrix(int n, int matrix[MAX_N][MAX_N])
     for (int i = start + 1; i <= maxStart; i++)
     {
         solution *tmp = solveMatrix(i, obs, n, matrix);
-        if (tmp->hit > s->hit)
+        if (!tmp)
+            continue;
+        if (!s || tmp->hit > s->hit)
         {
-            freePath(s->path);
-            free(s);
+            if (s)
+            {
+                freePath(s->path);
+                free(s);
+            }
             s = tmp;
         }
         else
@@ -243,15 +277,38 @@ solution *setupMatrix(int n, int matrix[MAX_N][MAX_N])
 /*
 Score Managment Functions
 */
+static void getScoresFilePath(char *outPath, size_t outSize, bool forWrite)
+{
+    FILE *probe = fopen(SCORES_FILE_PATH, forWrite ? "a" : "r");
+    if (probe != NULL)
+    {
+        fclose(probe);
+        snprintf(outPath, outSize, "%s", SCORES_FILE_PATH);
+        return;
+    }
+
+    char *prefPath = SDL_GetPrefPath("USTHB", "PathBall");
+    if (prefPath != NULL)
+    {
+        snprintf(outPath, outSize, "%sscores.txt", prefPath);
+        SDL_free(prefPath);
+        return;
+    }
+
+    snprintf(outPath, outSize, "%s", SCORES_FILE_PATH);
+}
+
 void insertScore(player current)
 {
-    FILE *file = fopen(SCORES_FILE_PATH, "a");
+    char path[512];
+    getScoresFilePath(path, sizeof(path), true);
+    FILE *file = fopen(path, "a");
 
     // Check if the file was opened successfully
     if (file == NULL)
     {
         printf("Error opening file!\n");
-        return; // Return an error code
+        return;
     }
 
     // Write the player's information to the file
@@ -288,7 +345,9 @@ void getTopPlayers(player players[])
         strcpy(players[i].name, "empty");
     }
 
-    FILE *file = fopen(SCORES_FILE_PATH, "r");
+    char path[512];
+    getScoresFilePath(path, sizeof(path), false);
+    FILE *file = fopen(path, "r");
     if (file == NULL)
     {
         return;
@@ -389,7 +448,10 @@ void initGame(game *Game, bool machineMode, bool manualFill, bool playAgain)
     Game->helpers.pathEndCircleTime = 0;
     Game->helpers.machineModeSelectingTime = 0;
     Game->helpers.selectedMachineStart = false;
+    Game->helpers.pushedMachineChoice = false;
+    Game->helpers.machineSelectRetries = 0;
     Game->helpers.skipPath = false;
+    SDL_FlushEvent(SDL_USEREVENT);
 
     if (Game->solution != NULL)
     {
@@ -456,7 +518,10 @@ void updateLevelAndScore(game *Game)
     Game->helpers.machineModeSelectingTime = 0;
     Game->helpers.currentPath = NULL;
     Game->helpers.selectedMachineStart = false;
+    Game->helpers.pushedMachineChoice = false;
+    Game->helpers.machineSelectRetries = 0;
     Game->helpers.skipPath = false;
+    SDL_FlushEvent(SDL_USEREVENT);
 
     if (Game->solution != NULL)
     {

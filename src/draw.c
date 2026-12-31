@@ -1085,6 +1085,29 @@ void drawGrid(SDL_Renderer *renderer, game *Game)
 
     int w = mesureTextWidth(GAMEPAUSED_FONT, text, fontSize);
     writeText(renderer, GAMEPAUSED_FONT, text, OFFSET + GRID_SIZE / 2 - w / 2, OFFSET / 2 - fontSize / 2, fontSize, 255, 255, 255, 255);
+
+    // Memorizing countdown progress bar
+    if (Game->state == Memorizing && Game->helpers.memorizingStartTime != 0)
+    {
+        Uint32 elapsed = SDL_GetTicks() - Game->helpers.memorizingStartTime;
+        float ratio = 1.0f - (float)elapsed / (float)MEMORIZING_TIME;
+        if (ratio < 0.0f)
+            ratio = 0.0f;
+        if (ratio > 1.0f)
+            ratio = 1.0f;
+
+        int barW = 240;
+        int barH = 8;
+        int barX = OFFSET + GRID_SIZE / 2 - barW / 2;
+        int barY = OFFSET - barH - 6;
+        SDL_Rect bgBar = {barX, barY, barW, barH};
+        SDL_SetRenderDrawColor(renderer, 60, 20, 24, 220);
+        SDL_RenderFillRect(renderer, &bgBar);
+        SDL_Rect fgBar = {barX, barY, (int)(barW * ratio), barH};
+        SDL_SetRenderDrawColor(renderer, PATH_COLOR);
+        SDL_RenderFillRect(renderer, &fgBar);
+    }
+
     int lifes = 3 - Game->loseStreak;
     int iconSize = 30;
     int gap = 20;
@@ -1092,6 +1115,41 @@ void drawGrid(SDL_Renderer *renderer, game *Game)
     for (int i = 0; i < lifes; i++)
     {
         drawImage(renderer, HEART_ICON_PATH, OFFSET + GRID_SIZE / 2 + (i - 1) * (iconSize + gap) - iconSize / 2, OFFSET + GRID_SIZE + iconSize / 2, iconSize, iconSize);
+    }
+
+    // Win-streak progress pips (3 wins in a row = level up)
+    int streakProgress = Game->winStreak % 3;
+    int pipRadius = 7;
+    int pipGap = 24;
+    int pipY = OFFSET + GRID_SIZE + iconSize + 15;
+    int pipBaseX = OFFSET + 90;
+    for (int i = 0; i < 3; i++)
+    {
+        int px = pipBaseX + i * pipGap;
+        if (i < streakProgress)
+            SDL_SetRenderDrawColor(renderer, END_CIRCLE_COLOR);
+        else
+            SDL_SetRenderDrawColor(renderer, 90, 90, 90, 180);
+        drawFilledCircle(renderer, px, pipY, pipRadius);
+    }
+
+    // Render Skip button during Result (wires up existing Game->buttons.skip handler)
+    if (Game->state == Result)
+    {
+        button skipButton = {
+            OFFSET + GRID_SIZE - 70,
+            OFFSET + GRID_SIZE + 30,
+            110,
+            34,
+            {BUTTON_PRIMARY_COLOR},
+            {BUTTON_HOVER_COLOR},
+            {BUTTON_LABEL_COLOR},
+            {BUTTON_OUTLINE_COLOR},
+            2,
+            "Skip (S)",
+            ""};
+        Game->buttons.skip = skipButton;
+        drawButton(renderer, &skipButton);
     }
 
     if (strcmp(Game->player.name, "root") || Game->state != Selecting)
@@ -1246,6 +1304,13 @@ void drawSideBar(SDL_Renderer *renderer, game *Game)
     writeText(renderer, GAMEPAUSED_FONT, text, nameRect.x + nameRect.w / 2 - w / 2, nameRect.y + nameRect.h / 2 - fontSize / 2, fontSize, FONT_COLOR);
     // line under name
     SDL_RenderDrawLine(renderer, nameRect.x + nameRect.w / 2 - w / 2, nameRect.y + nameRect.h / 2 + fontSize / 2, nameRect.x + nameRect.w / 2 + w / 2, nameRect.y + nameRect.h / 2 + fontSize / 2);
+
+    if (Game->helpers.muted)
+    {
+        int muteFont = 18;
+        int mw = mesureTextWidth(GAMEPAUSED_FONT, "Muted [M]", muteFont);
+        writeText(renderer, GAMEPAUSED_FONT, "Muted [M]", nameRect.x + nameRect.w / 2 - mw / 2, nameRect.y + nameRect.h - muteFont, muteFont, WRONG_CIRCLE_COLOR);
+    }
 
     int displayBoxWidth = 200;
 
@@ -1526,10 +1591,45 @@ SDL_Color getPixelColor(SDL_Renderer *renderer, int pixel_X, int pixel_Y)
     return pixelColor;
 }
 
+static SDL_Surface *readGridSurface(SDL_Renderer *renderer)
+{
+    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, GRID_SIZE, GRID_SIZE, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (!surface)
+        return NULL;
+
+    SDL_Rect rect = {OFFSET, OFFSET, GRID_SIZE, GRID_SIZE};
+    if (SDL_RenderReadPixels(renderer, &rect, SDL_PIXELFORMAT_ARGB8888, surface->pixels, surface->pitch) != 0)
+    {
+        SDL_FreeSurface(surface);
+        return NULL;
+    }
+    return surface;
+}
+
+static SDL_Color sampleGridSurface(SDL_Surface *surface, int windowX, int windowY)
+{
+    SDL_Color color = {0, 0, 0, 0};
+    if (!surface)
+        return color;
+
+    int sx = windowX - OFFSET;
+    int sy = windowY - OFFSET;
+    if (sx < 0 || sx >= surface->w || sy < 0 || sy >= surface->h)
+        return color;
+
+    Uint8 *row = (Uint8 *)surface->pixels + sy * surface->pitch;
+    Uint32 pixelData = ((Uint32 *)row)[sx];
+    SDL_GetRGBA(pixelData, surface->format, &color.r, &color.g, &color.b, &color.a);
+    return color;
+}
+
 void machineModeMemorize(SDL_Renderer *renderer, int n, int matrix[MAX_N][MAX_N])
 {
     int cellSize = GRID_SIZE / n;
     initializeMatrix(n, matrix);
+
+    SDL_Surface *gridSurface = readGridSurface(renderer);
+    const int tolerance = 12;
 
     for (int i = 1; i < n - 1; i++)
     {
@@ -1538,13 +1638,8 @@ void machineModeMemorize(SDL_Renderer *renderer, int n, int matrix[MAX_N][MAX_N]
             int x = OFFSET + j * cellSize + cellSize / 2 + THICKNESS / 2;
             int y = OFFSET + i * cellSize + cellSize / 2 + THICKNESS / 2;
 
-            if (j <= 0 || j >= n - 1 || i <= 0 || i >= n - 1)
-            {
-                continue;
-            }
-
-            SDL_Color color = getPixelColor(renderer, x, y);
-            bool isDiagonal = compareColor(color, DIAGONAL_COLOR);
+            SDL_Color color = gridSurface ? sampleGridSurface(gridSurface, x, y) : getPixelColor(renderer, x, y);
+            bool isDiagonal = matchColorApprox(color, 227, 180, 122, tolerance);
             if (!isDiagonal)
             {
                 matrix[i][j] = 0;
@@ -1552,26 +1647,26 @@ void machineModeMemorize(SDL_Renderer *renderer, int n, int matrix[MAX_N][MAX_N]
             }
 
             int of = cellSize / 4;
-            color = getPixelColor(renderer, x - of, y + of);
-            bool isUp = compareColor(color, DIAGONAL_COLOR); // check if the diagonal is up or down
-            if (isUp)
-            {
-                matrix[i][j] = 1;
-            }
-            else
-            {
-                matrix[i][j] = -1;
-            }
+            color = gridSurface ? sampleGridSurface(gridSurface, x - of, y + of) : getPixelColor(renderer, x - of, y + of);
+            bool isUp = matchColorApprox(color, 227, 180, 122, tolerance); // check if the diagonal is up or down
+            matrix[i][j] = isUp ? 1 : -1;
         }
     }
+
+    if (gridSurface)
+        SDL_FreeSurface(gridSurface);
 }
 
-void machineModeSelecting(SDL_Renderer *renderer, int n, int matrix[MAX_N][MAX_N], int *selectI, int *selectJ)
+bool machineModeSelecting(SDL_Renderer *renderer, int n, int matrix[MAX_N][MAX_N], int *selectI, int *selectJ)
 {
     int cellSize = GRID_SIZE / n;
-    int startI = 0, startJ = 0;
+    int startI = -1, startJ = -1;
+    bool foundStart = false;
 
-    for (int i = 1; i < n - 1; i++)
+    SDL_Surface *gridSurface = readGridSurface(renderer);
+    const int tolerance = 12;
+
+    for (int i = 1; i < n - 1 && !foundStart; i++)
     {
         for (int j = 0; j < n; j++)
         {
@@ -1580,32 +1675,53 @@ void machineModeSelecting(SDL_Renderer *renderer, int n, int matrix[MAX_N][MAX_N
             int x = OFFSET + j * cellSize + cellSize / 2 + THICKNESS / 2;
             int y = OFFSET + i * cellSize + cellSize / 2 + THICKNESS / 2;
 
-            SDL_Color color1 = getPixelColor(renderer, x, y);
-            SDL_Color color2 = getPixelColor(renderer, y, x);
-            bool isStart1 = compareColor(color1, START_CIRCLE_COLOR);
-            bool isStart2 = compareColor(color2, START_CIRCLE_COLOR);
+            SDL_Color color1 = gridSurface ? sampleGridSurface(gridSurface, x, y) : getPixelColor(renderer, x, y);
+            SDL_Color color2 = gridSurface ? sampleGridSurface(gridSurface, y, x) : getPixelColor(renderer, y, x);
+            bool isStart1 = matchColorApprox(color1, 0, 169, 157, tolerance);
+            bool isStart2 = matchColorApprox(color2, 0, 169, 157, tolerance);
             if (isStart1 || isStart2)
             {
                 startI = isStart1 ? i : j;
                 startJ = isStart1 ? j : i;
-                i = n;
+                foundStart = true;
                 break;
             }
         }
     }
 
-    solution *s = solveMatrix(matrix[startI][startJ], 0, n, matrix); // obs = 0
-    // free Game->
-    freePath(s->path);
+    if (gridSurface)
+        SDL_FreeSurface(gridSurface);
 
+    if (!foundStart)
+    {
+        *selectI = -1;
+        *selectJ = -1;
+        return false;
+    }
+
+    solution *s = solveMatrix(matrix[startI][startJ], 0, n, matrix); // obs = 0
+    if (!s)
+    {
+        *selectI = -1;
+        *selectJ = -1;
+        return false;
+    }
+
+    freePath(s->path);
     *selectI = s->endI;
     *selectJ = s->endJ;
     free(s);
-    return;
+    return true;
 }
 
 void machineModeChoosing(SDL_Renderer *renderer, game *Game)
 {
+    if (Game->helpers.pushedMachineChoice)
+        return;
+
+    if (Game->helpers.selectedI < 0 || Game->helpers.selectedJ < 0)
+        return;
+
     if (Game->helpers.machineModeSelectingTime == 0)
         Game->helpers.machineModeSelectingTime = SDL_GetTicks();
 
@@ -1624,22 +1740,34 @@ void machineModeChoosing(SDL_Renderer *renderer, game *Game)
     e.user.data1 = (void *)(intptr_t)endX;
     e.user.data2 = (void *)(intptr_t)endY;
     SDL_PushEvent(&e);
+    Game->helpers.pushedMachineChoice = true;
 }
 
 void getMatrixClick(SDL_Renderer *renderer, int clickX, int clickY, int n, int *i, int *j, bool *isOutside)
 {
-    if (clickX <= OFFSET || clickX >= OFFSET + GRID_SIZE || clickY <= OFFSET || clickY >= OFFSET + GRID_SIZE)
+    if (isOutside)
+        *isOutside = false;
+
+    if (n <= 0)
     {
         *i = -1;
         *j = -1;
         return;
     }
 
-    *j = (clickX - OFFSET) * n / GRID_SIZE;
-    *i = (clickY - OFFSET) * n / GRID_SIZE;
+    int cellSize = GRID_SIZE / n;
+    int gridPx = cellSize * n;
+    if (clickX <= OFFSET || clickX >= OFFSET + gridPx || clickY <= OFFSET || clickY >= OFFSET + gridPx)
+    {
+        *i = -1;
+        *j = -1;
+        return;
+    }
+
+    *j = (clickX - OFFSET) / cellSize;
+    *i = (clickY - OFFSET) / cellSize;
 
     // check if the click in the circle
-
     bool isCorner = (*i == 0 && *j == 0) || (*i == 0 && *j == n - 1) || (*i == n - 1 && *j == 0) || (*i == n - 1 && *j == n - 1);
     bool out = *i == 0 || *i == n - 1 || *j == 0 || *j == n - 1;
     if (isCorner)
@@ -1648,19 +1776,21 @@ void getMatrixClick(SDL_Renderer *renderer, int clickX, int clickY, int n, int *
         *j = -1;
         return;
     }
-    *isOutside = out;
+    if (isOutside)
+        *isOutside = out;
     if (!out)
         return;
 
-    int cellSize = GRID_SIZE / n;
     int x = OFFSET + *j * cellSize + cellSize / 2 + THICKNESS / 2;
     int y = OFFSET + *i * cellSize + cellSize / 2 + THICKNESS / 2;
-    int radius = cellSize / 3; // radius of the small circle
+    int radius = cellSize / 3; // radius of the circle
 
     if (clickX < x - radius || clickX > x + radius || clickY < y - radius || clickY > y + radius)
     {
         *i = -1;
         *j = -1;
+        if (isOutside)
+            *isOutside = false;
         return;
     }
 }
@@ -1668,6 +1798,20 @@ void getMatrixClick(SDL_Renderer *renderer, int clickX, int clickY, int n, int *
 bool compareColor(SDL_Color color, int r, int g, int b, int a)
 {
     return (r == color.r) && (g == color.g) && (b == color.b) && (a == color.a);
+}
+
+bool matchColorApprox(SDL_Color color, int r, int g, int b, int tolerance)
+{
+    int dr = (int)color.r - r;
+    int dg = (int)color.g - g;
+    int db = (int)color.b - b;
+    if (dr < 0)
+        dr = -dr;
+    if (dg < 0)
+        dg = -dg;
+    if (db < 0)
+        db = -db;
+    return dr <= tolerance && dg <= tolerance && db <= tolerance && color.a >= 240;
 }
 
 bool isClickInButton(SDL_Event event, game *Game, button Button)

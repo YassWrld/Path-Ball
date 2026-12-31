@@ -113,8 +113,11 @@ typedef struct helpers // control variables
     bool savedScore;           // true if the score is saved in the file
     bool filledMachineMatrix;  // true if the machine matrix is filled
     bool selectedMachineStart; // true if the start circle is selected
+    bool pushedMachineChoice;  // true if the machine virtual click event was pushed this round
     bool updatedTopPlayers;    // true if the top players are updated
     bool skipPath;             // true if the path is skipped
+    bool muted;                // true if audio is muted
+    int machineSelectRetries;  // retries when start circle scan fails
 
     player topPlayers[5]; // top players
     path *currentPath;    // current path of the ball

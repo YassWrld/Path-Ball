@@ -16,6 +16,10 @@ resources := assets\windows\resources.res
 build:
 	gcc $(src) $(resources) $(includes) $(libs) $(linkers) $(flags) -o "bin/game.exe"
 
+test-unit:
+	gcc tests/test_logic.c src/logic.c src/util.c src/draw.c $(includes) $(libs) $(linkers) -Wall -std=c17 -Werror -pedantic -o "bin/test_logic.exe"
+	@set PATH=bin;%PATH% && .\bin\test_logic.exe
+
 run:
 	@echo Run started...
 	.\bin\game.exe
@@ -58,7 +62,7 @@ TARGET := bin/game.exe
 CFLAGS := -Iinclude -std=c17 -Wall -O2 -mwindows $(shell sdl2-config --cflags)
 LDFLAGS := $(shell sdl2-config --libs) -lSDL2_image -lSDL2_ttf -lSDL2_mixer -lm
 
-.PHONY: all build run clean
+.PHONY: all build run clean test-unit
 
 all: build
 
@@ -67,6 +71,11 @@ build: $(TARGET)
 $(TARGET): $(SRC_FILES) $(RESOURCES)
 	@mkdir -p bin
 	$(CC) $(SRC_FILES) $(RESOURCES) -o $@ $(CFLAGS) $(LDFLAGS)
+
+test-unit:
+	@mkdir -p bin
+	$(CC) tests/test_logic.c src/logic.c src/util.c src/draw.c -o bin/test_logic.exe $(filter-out -mwindows,$(CFLAGS)) $(LDFLAGS)
+	./bin/test_logic.exe
 
 run: $(TARGET)
 	./$(TARGET)
@@ -102,7 +111,7 @@ LDFLAGS := $(EXTRA_LDFLAGS) $(SDL_LDFLAGS) -lSDL2_mixer -lSDL2_ttf -lSDL2_image 
 
 TARGET := $(BIN_DIR)/game
 
-.PHONY: all build run clean
+.PHONY: all build run clean test-unit
 
 all: build
 
@@ -111,6 +120,11 @@ build: $(TARGET)
 $(TARGET): $(OBJ_FILES)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $^ -o $@ $(LDFLAGS)
+
+test-unit:
+	@mkdir -p $(BIN_DIR)
+	$(CC) tests/test_logic.c src/logic.c src/util.c src/draw.c -o $(BIN_DIR)/test_logic $(CFLAGS) $(LDFLAGS)
+	./$(BIN_DIR)/test_logic
 
 $(BIN_DIR)/%.o: $(SRC_DIR)/%.c
 	@mkdir -p $(BIN_DIR)

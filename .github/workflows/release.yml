@@ -22,7 +22,7 @@ jobs:
         shell: msys2 {0}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup MSYS2
         uses: msys2/setup-msys2@v2
@@ -65,7 +65,7 @@ jobs:
           (cd dist && zip -r "${APP_NAME}-${TAG}-windows-x64.zip" "${APP_NAME}-${TAG}-windows-x64")
 
       - name: Upload Windows artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-windows-x64
           path: dist/*.zip
@@ -76,7 +76,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install SDL2 dependencies
         run: |
@@ -122,7 +122,7 @@ jobs:
           tar -C dist -czf "dist/${APP_NAME}-${TAG}-linux-x64.tar.gz" "${APP_NAME}-${TAG}-linux-x64"
 
       - name: Upload Linux artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-linux-x64
           path: dist/*.tar.gz
@@ -133,7 +133,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install SDL2 dependencies
         run: brew install sdl2 sdl2_image sdl2_ttf sdl2_mixer dylibbundler
@@ -213,7 +213,7 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent "${STAGE_DIR}" "dist/${APP_NAME}-${TAG}-macos-arm64.zip"
 
       - name: Upload macOS artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-macos-arm64
           path: dist/*.zip
@@ -226,7 +226,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
@@ -239,7 +239,7 @@ jobs:
           cat SHA256SUMS.txt
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}

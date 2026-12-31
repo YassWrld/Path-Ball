@@ -45,6 +45,13 @@ void handleCredits(SDL_Event event, SDL_Renderer *renderer, screen *Screen, game
 
 void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, game *Game)
 {
+    if (event.type == SDL_KEYUP && event.key.keysym.sym == SDLK_m && Game->state != TextInput)
+    {
+        Game->helpers.muted = !Game->helpers.muted;
+        Mix_VolumeMusic(Game->helpers.muted ? 0 : MIX_MAX_VOLUME);
+        Mix_Volume(-1, Game->helpers.muted ? 0 : MIX_MAX_VOLUME);
+        return;
+    }
 
     if (Game->state == TextInput) // Text input mode
     {
@@ -90,6 +97,7 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
         {
             Game->helpers.prevState = Game->state;
             Game->helpers.pauseTime = SDL_GetTicks();
+            SDL_FlushEvent(SDL_USEREVENT);
         }
         else
         {
@@ -116,6 +124,7 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
 
     if (isClickInButton(event, Game, Game->buttons.MainMenu))
     {
+        SDL_FlushEvent(SDL_USEREVENT);
         if (Game->state == TextInput)
             SDL_StopTextInput();
         if (Game->player.score != 0 && !Game->machineMode && !Game->helpers.savedScore)
@@ -158,7 +167,7 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
             int x = event.button.x; // get the click position
             int y = event.button.y;
             int i, j;
-            bool isOutside;
+            bool isOutside = false;
             getMatrixClick(renderer, x, y, Game->level + 5, &i, &j, &isOutside);
             // get the matrix position
 
@@ -167,8 +176,12 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
             int n = Game->level + 5;
             if (isOutside)
             {
-                Game->solution = solveMatrix(Game->matrix[i][j], Game->helpers.filledObstacles, n, Game->matrix);
-                Game->state = Memorizing;
+                solution *sol = solveMatrix(Game->matrix[i][j], Game->helpers.filledObstacles, n, Game->matrix);
+                if (sol)
+                {
+                    Game->solution = sol;
+                    Game->state = Memorizing;
+                }
                 return;
             }
 
@@ -209,9 +222,12 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
             }
             if (key == SDLK_RETURN)
             {
-
-                Game->solution = solveMatrix(Game->helpers.selected, Game->helpers.filledObstacles, n, Game->matrix);
-                Game->state = Memorizing;
+                solution *sol = solveMatrix(Game->helpers.selected, Game->helpers.filledObstacles, n, Game->matrix);
+                if (sol)
+                {
+                    Game->solution = sol;
+                    Game->state = Memorizing;
+                }
                 return;
             }
 
@@ -307,7 +323,7 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
             int x = event.button.x; // get the click position
             int y = event.button.y;
             int i, j;
-            bool isOutside;
+            bool isOutside = false;
             getMatrixClick(renderer, x, y, Game->level + 5, &i, &j, &isOutside);
             // get the matrix position
 
@@ -336,12 +352,12 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
 
         if (event.type == SDL_USEREVENT)
         {
-            if (!Game->machineMode) // if machine mode is off, return (no machine input)
+            if (!Game->machineMode || !Game->solution) // if machine mode is off or no solution, return
                 return;
             int x = (int)(intptr_t)event.user.data1; // get the virtual click position
             int y = (int)(intptr_t)event.user.data2;
-            int i, j;
-            bool isOutside;
+            int i = -1, j = -1;
+            bool isOutside = false;
             getMatrixClick(renderer, x, y, Game->level + 5, &i, &j, &isOutside); // get the matrix position
             if (!isOutside)
                 return;
@@ -360,6 +376,7 @@ void handleGameMode(SDL_Event event, SDL_Renderer *renderer, screen *Screen, gam
             {
                 Game->helpers.win = -1;
             }
+            SDL_FlushEvent(SDL_USEREVENT);
             Game->state = Result;
             return;
         }

@@ -71,8 +71,28 @@ void renderGameModeScreen(SDL_Renderer *renderer, game *Game)
         {
             if (!Game->helpers.selectedMachineStart)
             {
-                machineModeSelecting(renderer, Game->level + 5, Game->machineMatrix, &Game->helpers.selectedI, &Game->helpers.selectedJ);
-                Game->helpers.selectedMachineStart = true;
+                if (machineModeSelecting(renderer, Game->level + 5, Game->machineMatrix, &Game->helpers.selectedI, &Game->helpers.selectedJ))
+                {
+                    Game->helpers.selectedMachineStart = true;
+                    Game->helpers.pushedMachineChoice = false;
+                    Game->helpers.machineSelectRetries = 0;
+                }
+                else
+                {
+                    Game->helpers.machineSelectRetries++;
+                    if (Game->helpers.machineSelectRetries > 30)
+                    {
+                        fprintf(stderr, "Machine mode failed to detect start circle; advancing safely.\n");
+                        Game->helpers.machineSelectRetries = 0;
+                        if (Game->solution)
+                        {
+                            Game->helpers.selectedI = Game->solution->endI;
+                            Game->helpers.selectedJ = Game->solution->endJ;
+                            Game->helpers.selectedMachineStart = true;
+                            Game->helpers.pushedMachineChoice = false;
+                        }
+                    }
+                }
             }
             else
             {
