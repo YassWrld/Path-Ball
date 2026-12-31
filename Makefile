@@ -85,11 +85,20 @@ BIN_DIR := bin
 SRC_FILES := $(wildcard $(SRC_DIR)/*.c)
 OBJ_FILES := $(patsubst $(SRC_DIR)/%.c, $(BIN_DIR)/%.o, $(SRC_FILES))
 
+UNAME_S := $(shell uname -s)
+ifeq ($(UNAME_S),Darwin)
+BREW_PREFIX := $(shell command -v brew >/dev/null 2>&1 && brew --prefix)
+ifneq ($(BREW_PREFIX),)
+EXTRA_CFLAGS := -I$(BREW_PREFIX)/include
+EXTRA_LDFLAGS := -L$(BREW_PREFIX)/lib
+endif
+endif
+
 SDL_CFLAGS := $(shell sdl2-config --cflags)
 SDL_LDFLAGS := $(shell sdl2-config --libs)
 
-CFLAGS := -I$(INCLUDE_DIR) -std=c17 -Wall -O2 $(SDL_CFLAGS)
-LDFLAGS := $(SDL_LDFLAGS) -lSDL2_mixer -lSDL2_ttf -lSDL2_image -lm
+CFLAGS := -I$(INCLUDE_DIR) -std=c17 -Wall -O2 $(EXTRA_CFLAGS) $(SDL_CFLAGS)
+LDFLAGS := $(EXTRA_LDFLAGS) $(SDL_LDFLAGS) -lSDL2_mixer -lSDL2_ttf -lSDL2_image -lm
 
 TARGET := $(BIN_DIR)/game
 

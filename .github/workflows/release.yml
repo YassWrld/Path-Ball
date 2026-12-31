@@ -27,15 +27,15 @@ jobs:
       - name: Setup MSYS2
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-make
-            mingw-w64-x86_64-SDL2
-            mingw-w64-x86_64-SDL2_image
-            mingw-w64-x86_64-SDL2_ttf
-            mingw-w64-x86_64-SDL2_mixer
+            make
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-sdl2_image
+            mingw-w64-ucrt-x86_64-sdl2_ttf
+            mingw-w64-ucrt-x86_64-sdl2_mixer
             zip
 
       - name: Build
@@ -51,12 +51,12 @@ jobs:
           cp -r assets/data assets/fonts assets/images assets/sounds "${PKG_DIR}/assets/"
           cp README.md LICENSE "${PKG_DIR}/"
 
-          # Copy SDL2 and all transitive MinGW runtime DLLs
-          ldd bin/game.exe | awk '/\/mingw64\/bin\// { print $3 }' | sort -u | while read -r dll; do
+          # Copy SDL2 and all transitive UCRT64 runtime DLLs
+          ldd bin/game.exe | awk '/\/ucrt64\/bin\// { print $3 }' | sort -u | while read -r dll; do
             cp -v "$dll" "${PKG_DIR}/"
           done
           # Ensure SDL2_image / SDL2_mixer / SDL2_ttf dynamically loaded format deps are bundled
-          for extra in /mingw64/bin/SDL2*.dll /mingw64/bin/libpng*.dll /mingw64/bin/zlib*.dll /mingw64/bin/libfreetype*.dll /mingw64/bin/libharfbuzz*.dll /mingw64/bin/libbz2*.dll /mingw64/bin/libbrotli*.dll /mingw64/bin/libmpg123*.dll; do
+          for extra in /ucrt64/bin/SDL*.dll /ucrt64/bin/libpng*.dll /ucrt64/bin/zlib*.dll /ucrt64/bin/libfreetype*.dll /ucrt64/bin/libharfbuzz*.dll /ucrt64/bin/libbz2*.dll /ucrt64/bin/libbrotli*.dll /ucrt64/bin/libmpg123*.dll; do
             if [ -f "$extra" ]; then
               cp -n "$extra" "${PKG_DIR}/" || true
             fi
