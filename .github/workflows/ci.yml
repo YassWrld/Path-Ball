@@ -66,10 +66,10 @@ jobs:
           install: >-
             make
             mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-SDL2
-            mingw-w64-ucrt-x86_64-sdl2_image
-            mingw-w64-ucrt-x86_64-sdl2_ttf
-            mingw-w64-ucrt-x86_64-sdl2_mixer
+            mingw-w64-ucrt-x86_64-sdl2-compat
+            mingw-w64-ucrt-x86_64-sdl2-image
+            mingw-w64-ucrt-x86_64-sdl2-ttf
+            mingw-w64-ucrt-x86_64-sdl2-mixer
 
       - name: Build
         run: make build
